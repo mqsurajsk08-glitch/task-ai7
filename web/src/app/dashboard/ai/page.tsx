@@ -15,6 +15,16 @@ interface ChatMessage {
   confirmedState?: 'confirmed' | 'cancelled';
 }
 
+function renderFormattedText(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return <strong key={idx}>{part.slice(2, -2)}</strong>;
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
 export default function TaskAiPage() {
   const { user } = useAuth();
   const [conversationId, setConversationId] = useState<string | undefined>();
@@ -156,7 +166,7 @@ export default function TaskAiPage() {
                   : 'bg-slate-100 text-slate-900 dark:bg-navy-800 dark:text-slate-100'
               }`}
             >
-              <div>{m.content}</div>
+              <div>{renderFormattedText(m.content)}</div>
               {m.role === 'assistant' && m.reportingPeriod && (
                 <div className="mt-2 border-t border-slate-200/70 pt-1.5 text-[11px] text-slate-500 dark:border-slate-700 dark:text-slate-400">
                   Period: {m.reportingPeriod} • Freshness: {m.dataFreshness}
