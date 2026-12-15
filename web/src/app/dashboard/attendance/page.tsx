@@ -1,0 +1,249 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import { Check, Clock, Download, LogIn, LogOut, X } from 'lucide-react';
+import { apiFetch } from '@/lib/api';
+import { formatIstDate, formatIstTime } from '@/lib/format';
+import { useAuth } from '@/lib/auth-context';
+
+export default function AttendancePage() {
+  const { user, socket } = useAuth();
+  const [today, setToday] = useState<any>(null);
+  const [records, setRecords] = useState<any[]>([]);
+  const [leaves, setLeaves] = useState<any[]>([]);
+  const [corrections, setCorrections] = useState<any[]>([]);
+  const [dateFilter, setDateFilter] = useState('');
+  const [deptFilter, setDeptFilter] = useState('');
+  const [departments, setDepartments] = useState<any[]>([]);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    try {
+      const qs = new URLSearchParams();
+      if (dateFilter) qs.set('date', dateFilter);
+      if (deptFilter) qs.set('departmentId', deptFilter);
+      const [td, list, lvs, cors, depts] = await Promise.all([
+        apiFetch('/attendance/today'),
+        apiFetch(`/attendance?${qs.toString()}`),
+        apiFetch('/attendance/leaves'),
+        apiFetch('/attendance/corrections'),
+        apiFetch('/departments'),
+      ]);
+      setToday(td);
+      setRecords(list);
+      setLeaves(lvs);
+      setCorrections(cors);
+      setDepartments(depts);
+    } catch (err: any) {
+      setError(err.message);
+    }
+  }, [dateFilter, deptFilter]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!socket) return;
+    socket.on('attendance.updated', load);
+    return () => {
+      socket.off('attendance.updated', load);
+    };
+  }, [socket, load]);
+
+  const canApprove = ['SUPER_ADMIN', 'HR_ADMIN', 'TEAM_MANAGER'].includes(user?.role.code || '');
+
+  const handleCheckIn = async () => {
+    setError('');
+    try {
+      await apiFetch('/attendance/check-in', { method: 'POST', body: JSON.stringify({}) });
+      load();
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+
+  const handleCheckOut = async () => {
+    setError('');
+    try {
+      await apiFetch('/attendance/check-out', { method: 'POST', body: JSON.stringify({}) });
+      load();
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+
+  const handleExport = async () => {
+    const month = new Date().toISOString().slice(0, 7);
+    const csv = await apiFetch<string>(`/attendance/export?month=${month}`);
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `attendance-${month}.csv`;
+    a.click();
+  };
+
+  const reviewLeave = async (id: string, status: 'APPROVED' | 'REJECTED') => {
+    await apiFetch(`/attendance/leaves/${id}/review`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+    load();
+  };
+
+  const reviewCorrection = async (id: string, status: 'APPROVED' | 'REJECTED') => {
+    await apiFetch(`/attendance/corrections/${id}/review`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+    load();
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-bold text-navy-900 dark:text-white">Attendance, Leaves & Corrections</h2>
+          <p className="text-xs text-slate-500">All timestamps stored in UTC and displayed in Asia/Kolkata (IST).</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {!today?.record?.checkInAt && (
+            <button onClick={handleCheckIn} className="btn-primary">
+              <LogIn className="h-4 w-4" /> Check In Now
+            </button>
+          )}
+          {today?.record?.checkInAt && !today?.record?.checkOutAt && (
+            <button onClick={handleCheckOut} className="btn-secondary">
+              <LogOut className="h-4 w-4" /> Check Out
+            </button>
+          )}
+          {canApprove && (
+            <button onClick={handleExport} className="btn-secondary">
+              <Download className="h-4 w-4" /> Export Monthly CSV
+            </button>
+          )}
+        </div>
+      </div>
+
+      {error && <div className="rounded-lg bg-red-50 p-3 text-xs text-red-700">{error}</div>}
+
+      {/* Filters */}
+      <div className="card flex flex-wrap items-center gap-3 p-4">
+        <input type="date" className="input-field w-auto" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} />
+        <select className="input-field w-auto" value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
+          <option value="">All Departments</option>
+          {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+        </select>
+        {(dateFilter || deptFilter) && (
+          <button onClick={() => { setDateFilter(''); setDeptFilter(''); }} className="text-xs text-blue-600 hover:underline">
+            Clear filters
+          </button>
+        )}
+      </div>
+
+      {/* Attendance Table */}
+      <div className="card overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500 dark:border-slate-800 dark:bg-navy-800">
+            <tr>
+              <th className="px-4 py-3">Employee</th>
+              <th className="px-4 py-3">Date</th>
+              <th className="px-4 py-3">Check In (IST)</th>
+              <th className="px-4 py-3">Check Out (IST)</th>
+              <th className="px-4 py-3">Work / Break</th>
+              <th className="px-4 py-3">Status</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+            {records.map((r) => (
+              <tr key={r.id}>
+                <td className="px-4 py-3">
+                  <div className="font-semibold">
+                    {r.user?.profile ? `${r.user.profile.firstName} ${r.user.profile.lastName}` : r.user?.email}
+                  </div>
+                  <div className="text-xs text-slate-500">{r.user?.profile?.department?.name}</div>
+                </td>
+                <td className="px-4 py-3 text-xs">{formatIstDate(r.attendanceDate)}</td>
+                <td className="px-4 py-3 text-xs">{formatIstTime(r.checkInAt)}</td>
+                <td className="px-4 py-3 text-xs">{formatIstTime(r.checkOutAt)}</td>
+                <td className="px-4 py-3 text-xs">
+                  <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" /> {r.totalWorkMinutes}m</span>
+                  <span className="ml-2 text-slate-400">Break: {r.totalBreakMinutes}m</span>
+                </td>
+                <td className="px-4 py-3">
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                    r.status === 'PRESENT' ? 'bg-green-100 text-green-700' :
+                    r.status === 'LATE' ? 'bg-orange-100 text-orange-700' :
+                    'bg-slate-100 text-slate-700'
+                  }`}>{r.status}</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Leaves & Corrections */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="card p-5 space-y-3">
+          <h3 className="text-sm font-bold">Leave Requests</h3>
+          {leaves.length === 0 ? (
+            <p className="text-xs text-slate-400">No leave requests found.</p>
+          ) : (
+            leaves.map((l) => (
+              <div key={l.id} className="flex items-center justify-between rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+                <div>
+                  <p className="text-sm font-semibold">
+                    {l.user?.profile ? `${l.user.profile.firstName} ${l.user.profile.lastName}` : l.user?.email} • {l.leaveType}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {formatIstDate(l.startDate)} → {formatIstDate(l.endDate)} ({l.totalDays}d) • {l.reason}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold">{l.status}</span>
+                  {canApprove && l.status === 'PENDING' && (
+                    <>
+                      <button onClick={() => reviewLeave(l.id, 'APPROVED')} className="rounded bg-green-600 p-1 text-white"><Check className="h-3.5 w-3.5" /></button>
+                      <button onClick={() => reviewLeave(l.id, 'REJECTED')} className="rounded bg-red-600 p-1 text-white"><X className="h-3.5 w-3.5" /></button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="card p-5 space-y-3">
+          <h3 className="text-sm font-bold">Attendance Correction Requests</h3>
+          {corrections.length === 0 ? (
+            <p className="text-xs text-slate-400">No correction requests found.</p>
+          ) : (
+            corrections.map((c) => (
+              <div key={c.id} className="flex items-center justify-between rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+                <div>
+                  <p className="text-sm font-semibold">
+                    {c.user?.profile ? `${c.user.profile.firstName} ${c.user.profile.lastName}` : c.user?.email}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    Date: {formatIstDate(c.requestDate)} • {c.reason}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold">{c.status}</span>
+                  {canApprove && c.status === 'PENDING' && (
+                    <>
+                      <button onClick={() => reviewCorrection(c.id, 'APPROVED')} className="rounded bg-green-600 p-1 text-white"><Check className="h-3.5 w-3.5" /></button>
+                      <button onClick={() => reviewCorrection(c.id, 'REJECTED')} className="rounded bg-red-600 p-1 text-white"><X className="h-3.5 w-3.5" /></button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

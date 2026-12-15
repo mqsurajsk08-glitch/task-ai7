@@ -1,0 +1,13 @@
+.netlify/
+web/.netlify/
+node_modules/
+dist/
+.next/
+.env
+backend/.env
+web/.env.local
+backend/.pgdata*
+backend/uploads/
+backend/backups/
+mobile/.dart_tool/
+mobile/build/

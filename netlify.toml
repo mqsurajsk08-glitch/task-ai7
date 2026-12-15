@@ -1,0 +1,15 @@
+[build]
+  base = "web"
+  command = "npm --prefix ../backend install --include=dev --no-audit --no-fund && npx --prefix ../backend prisma generate --schema=../backend/prisma/schema.prisma && npm --prefix ../backend run build && npm run build"
+  publish = ".next"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "nft"
+  included_files = ["../backend/node_modules/.prisma/client/**", "../backend/dist/**"]
+
+[[redirects]]
+  from = "/api/v1/*"
+  to = "/.netlify/functions/api/api/v1/:splat"
+  status = 200
+  force = true

@@ -1,0 +1,844 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// -----------------------------------------------------------------------------
+// ENUMS
+// -----------------------------------------------------------------------------
+
+enum RoleCode {
+  SUPER_ADMIN
+  HR_ADMIN
+  TEAM_MANAGER
+  EMPLOYEE
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  INTERN
+  CONTRACT
+}
+
+enum EmploymentStatus {
+  ACTIVE
+  ON_LEAVE
+  SUSPENDED
+  TERMINATED
+  ONBOARDING
+}
+
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  HALF_DAY
+  ABSENT
+  ON_LEAVE
+  HOLIDAY
+  WEEKEND
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum LeaveType {
+  CASUAL
+  SICK
+  EARNED
+  UNPAID
+  MATERNITY_PATERNITY
+  COMP_OFF
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TaskStatus {
+  NEW
+  ASSIGNED
+  IN_PROGRESS
+  SUBMITTED
+  CHANGES_REQUESTED
+  APPROVED
+  OVERDUE
+}
+
+enum ReportStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  CORRECTION_REQUESTED
+}
+
+enum LeadStatus {
+  NEW_LEAD
+  CONTACTED
+  INTERESTED
+  MEETING_SCHEDULED
+  MEETING_COMPLETED
+  PROPOSAL_SHARED
+  NEGOTIATION
+  WON
+  LOST
+}
+
+enum NotificationType {
+  TASK_ASSIGNED
+  TASK_DEADLINE
+  TASK_OVERDUE
+  TASK_APPROVED
+  TASK_CORRECTION
+  DAILY_REPORT_REMINDER
+  DAILY_REPORT_REVIEWED
+  ATTENDANCE_EVENT
+  LEAVE_REVIEWED
+  ATTENDANCE_CORRECTION_REVIEWED
+  LEAD_ASSIGNED
+  LEAD_FOLLOWUP
+  ANNOUNCEMENT
+  SYSTEM
+}
+
+enum NotificationPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+// -----------------------------------------------------------------------------
+// ROLES, PERMISSIONS, USERS, SESSIONS & ORGANIZATION
+// -----------------------------------------------------------------------------
+
+model Role {
+  id          String           @id @default(uuid())
+  code        RoleCode         @unique
+  name        String
+  description String?
+  isSystem    Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  users       User[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String           @id @default(uuid())
+  key         String           @unique // e.g., "employees.create", "tasks.approve"
+  module      String
+  description String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  roles       RolePermission[]
+
+  @@index([module])
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  assignedAt   DateTime   @default(now())
+
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model Department {
+  id          String            @id @default(uuid())
+  name        String            @unique
+  code        String            @unique
+  description String?
+  headUserId  String?
+  isActive    Boolean           @default(true)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  deletedAt   DateTime?
+
+  teams       Team[]
+  employees   EmployeeProfile[]
+
+  @@index([isActive])
+  @@map("departments")
+}
+
+model Team {
+  id           String            @id @default(uuid())
+  name         String
+  departmentId String
+  managerId    String?
+  description  String?
+  isActive     Boolean           @default(true)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  deletedAt    DateTime?
+
+  department   Department        @relation(fields: [departmentId], references: [id])
+  manager      User?             @relation("TeamManager", fields: [managerId], references: [id])
+  members      EmployeeProfile[]
+
+  @@unique([departmentId, name])
+  @@index([managerId])
+  @@map("teams")
+}
+
+model WorkSchedule {
+  id              String            @id @default(uuid())
+  name            String            @unique
+  startTime       String            // "09:30" in Asia/Kolkata
+  endTime         String            // "18:30" in Asia/Kolkata
+  graceMinutes    Int               @default(15)
+  workingDays     Int[]             @default([1, 2, 3, 4, 5]) // 1=Mon .. 7=Sun
+  breakMinutes    Int               @default(60)
+  timezone        String            @default("Asia/Kolkata")
+  isDefault       Boolean           @default(false)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  employees       EmployeeProfile[]
+
+  @@map("work_schedules")
+}
+
+model User {
+  id                  String    @id @default(uuid())
+  email               String    @unique
+  passwordHash        String
+  roleId              String
+  isActive            Boolean   @default(true)
+  mfaEnabled          Boolean   @default(false)
+  mfaSecretEncrypted  String?
+  lastLoginAt         DateTime?
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  deletedAt           DateTime?
+
+  role                     Role                     @relation(fields: [roleId], references: [id])
+  profile                  EmployeeProfile?
+  managedTeams             Team[]                   @relation("TeamManager")
+  managedEmployees         EmployeeProfile[]        @relation("DirectManager")
+  sessions                 UserSession[]
+  attendanceRecords        Attendance[]
+  attendanceRequests       AttendanceRequest[]      @relation("AttendanceRequestUser")
+  reviewedAttendanceReqs   AttendanceRequest[]      @relation("AttendanceRequestReviewer")
+  leaveRequests            LeaveRequest[]           @relation("LeaveRequestUser")
+  reviewedLeaveReqs        LeaveRequest[]           @relation("LeaveRequestReviewer")
+  createdTasks             Task[]                   @relation("TaskCreator")
+  taskAssignments          TaskAssignment[]
+  taskUpdates              TaskUpdate[]
+  taskComments             TaskComment[]
+  dailyReports             DailyReport[]
+  reportApprovals          ReportApproval[]
+  performanceScores        PerformanceScore[]
+  receivedReviews          PerformanceReview[]      @relation("ReviewSubject")
+  givenReviews             PerformanceReview[]      @relation("ReviewAuthor")
+  leadAssignments          LeadAssignment[]
+  leadActivities           LeadActivity[]
+  notifications            Notification[]
+  notificationPreferences  NotificationPreference[]
+  deviceTokens             DeviceToken[]
+  aiConversations          AiConversation[]
+  aiActionLogs             AiActionLog[]
+  attachments              Attachment[]
+  auditLogs                AuditLog[]
+
+  @@index([roleId])
+  @@index([isActive])
+  @@map("users")
+}
+
+model UserSession {
+  id               String   @id @default(uuid())
+  userId           String
+  refreshTokenHash String
+  userAgent        String?
+  ipAddress        String?
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime @default(now())
+
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("user_sessions")
+}
+
+model EmployeeProfile {
+  id               String           @id @default(uuid())
+  userId           String           @unique
+  employeeCode     String           @unique // e.g., AI7-001
+  firstName        String
+  lastName         String
+  phone            String?
+  designation      String
+  employmentType   EmploymentType   @default(FULL_TIME)
+  employmentStatus EmploymentStatus @default(ACTIVE)
+  departmentId     String?
+  teamId           String?
+  managerId        String?
+  workScheduleId   String?
+  photoUrl         String?
+  joiningDate      DateTime         @default(now())
+  onboardingDone   Boolean          @default(false)
+  onboardingNotes  String?
+  emergencyContact String?
+  address          String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department       Department?      @relation(fields: [departmentId], references: [id])
+  team             Team?            @relation(fields: [teamId], references: [id])
+  manager          User?            @relation("DirectManager", fields: [managerId], references: [id])
+  workSchedule     WorkSchedule?    @relation(fields: [workScheduleId], references: [id])
+
+  @@index([departmentId])
+  @@index([teamId])
+  @@index([managerId])
+  @@index([employmentType])
+  @@index([employmentStatus])
+  @@map("employee_profiles")
+}
+
+// -----------------------------------------------------------------------------
+// ATTENDANCE, BREAKS, CORRECTIONS & LEAVES
+// -----------------------------------------------------------------------------
+
+model Attendance {
+  id                 String           @id @default(uuid())
+  userId             String
+  attendanceDate     DateTime         @db.Date // Calendar date in Asia/Kolkata
+  checkInAt          DateTime?
+  checkOutAt         DateTime?
+  status             AttendanceStatus @default(PRESENT)
+  lateMinutes        Int              @default(0)
+  totalWorkMinutes   Int              @default(0)
+  totalBreakMinutes  Int              @default(0)
+  currentBreakStart  DateTime?
+  breaksJson         Json             @default("[]") // [{start, end, durationMinutes}]
+  checkInLat         Float?
+  checkInLng         Float?
+  checkInWithinFence Boolean?
+  checkOutLat        Float?
+  checkOutLng        Float?
+  notes              String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  correctionRequests AttendanceRequest[]
+
+  @@unique([userId, attendanceDate])
+  @@index([attendanceDate])
+  @@index([status])
+  @@map("attendance")
+}
+
+model AttendanceRequest {
+  id                 String        @id @default(uuid())
+  userId             String
+  attendanceId       String?
+  requestDate        DateTime      @db.Date
+  requestedCheckIn   DateTime?
+  requestedCheckOut  DateTime?
+  reason             String
+  status             RequestStatus @default(PENDING)
+  reviewedById       String?
+  reviewNotes        String?
+  reviewedAt         DateTime?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  user               User          @relation("AttendanceRequestUser", fields: [userId], references: [id], onDelete: Cascade)
+  attendance         Attendance?   @relation(fields: [attendanceId], references: [id])
+  reviewedBy         User?         @relation("AttendanceRequestReviewer", fields: [reviewedById], references: [id])
+
+  @@index([userId])
+  @@index([status])
+  @@map("attendance_requests")
+}
+
+model LeaveRequest {
+  id           String        @id @default(uuid())
+  userId       String
+  leaveType    LeaveType
+  startDate    DateTime      @db.Date
+  endDate      DateTime      @db.Date
+  totalDays    Float
+  reason       String
+  status       RequestStatus @default(PENDING)
+  reviewedById String?
+  reviewNotes  String?
+  reviewedAt   DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  user         User          @relation("LeaveRequestUser", fields: [userId], references: [id], onDelete: Cascade)
+  reviewedBy   User?         @relation("LeaveRequestReviewer", fields: [reviewedById], references: [id])
+
+  @@index([userId])
+  @@index([status])
+  @@index([startDate, endDate])
+  @@map("leave_requests")
+}
+
+// -----------------------------------------------------------------------------
+// TASKS, ASSIGNMENTS, UPDATES & COMMENTS
+// -----------------------------------------------------------------------------
+
+model Task {
+  id             String           @id @default(uuid())
+  code           String           @unique // e.g. TSK-0001
+  title          String
+  instructions   String
+  priority       TaskPriority     @default(MEDIUM)
+  status         TaskStatus       @default(ASSIGNED)
+  progress       Int              @default(0) // 0..100
+  assignedDate   DateTime         @default(now())
+  deadline       DateTime
+  submittedAt    DateTime?
+  approvedAt     DateTime?
+  createdById    String
+  departmentId   String?
+  qualityRating  Int?             // 1..5 assigned on approval
+  reviewNotes    String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  deletedAt      DateTime?
+
+  createdBy      User             @relation("TaskCreator", fields: [createdById], references: [id])
+  assignments    TaskAssignment[]
+  updates        TaskUpdate[]
+  comments       TaskComment[]
+  attachments    Attachment[]
+
+  @@index([status])
+  @@index([priority])
+  @@index([deadline])
+  @@index([createdById])
+  @@map("tasks")
+}
+
+model TaskAssignment {
+  id           String   @id @default(uuid())
+  taskId       String
+  userId       String
+  assignedAt   DateTime @default(now())
+  isPrimary    Boolean  @default(false)
+
+  task         Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, userId])
+  @@index([userId])
+  @@map("task_assignments")
+}
+
+model TaskUpdate {
+  id           String      @id @default(uuid())
+  taskId       String
+  userId       String
+  previousStatus TaskStatus?
+  newStatus    TaskStatus
+  progress     Int
+  note         String?
+  createdAt    DateTime    @default(now())
+
+  task         Task        @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+  @@map("task_updates")
+}
+
+model TaskComment {
+  id        String   @id @default(uuid())
+  taskId    String
+  userId    String
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+  @@map("task_comments")
+}
+
+// -----------------------------------------------------------------------------
+// DAILY REPORTS & APPROVALS
+// -----------------------------------------------------------------------------
+
+model DailyReport {
+  id                String           @id @default(uuid())
+  userId            String
+  reportDate        DateTime         @db.Date
+  workCompleted     String
+  tasksCompletedIds String[]         @default([])
+  customerCalls     Int              @default(0)
+  meetingsConducted Int              @default(0)
+  leadsGenerated    Int              @default(0)
+  problemsFaced     String?
+  tomorrowPlan      String
+  status            ReportStatus     @default(DRAFT)
+  submittedAt       DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  deletedAt         DateTime?
+
+  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  approvals         ReportApproval[]
+  attachments       Attachment[]
+
+  @@unique([userId, reportDate])
+  @@index([reportDate])
+  @@index([status])
+  @@map("daily_reports")
+}
+
+model ReportApproval {
+  id         String       @id @default(uuid())
+  reportId   String
+  reviewerId String
+  decision   ReportStatus // APPROVED or CORRECTION_REQUESTED
+  feedback   String?
+  createdAt  DateTime     @default(now())
+
+  report     DailyReport  @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  reviewer   User         @relation(fields: [reviewerId], references: [id])
+
+  @@index([reportId])
+  @@map("report_approvals")
+}
+
+// -----------------------------------------------------------------------------
+// PERFORMANCE CONFIGURATIONS, SCORES & REVIEWS
+// -----------------------------------------------------------------------------
+
+model PerformanceConfiguration {
+  id                        String          @id @default(uuid())
+  name                      String          @unique
+  roleCode                  RoleCode?       // Optional: role-specific config
+  employmentType            EmploymentType? // Optional: e.g. INTERN vs FULL_TIME
+  taskCompletionWeight      Int             @default(30)
+  attendanceWeight          Int             @default(15)
+  dailyReportingWeight      Int             @default(10)
+  productivityTargetsWeight Int             @default(20)
+  managerEvaluationWeight   Int             @default(15)
+  businessContributionWeight Int            @default(10)
+  isDefault                 Boolean         @default(false)
+  createdAt                 DateTime        @default(now())
+  updatedAt                 DateTime        @updatedAt
+
+  @@map("performance_configurations")
+}
+
+model PerformanceScore {
+  id                        String   @id @default(uuid())
+  userId                    String
+  periodType                String   // "DAILY" | "WEEKLY" | "MONTHLY"
+  periodKey                 String   // e.g., "2026-12-15", "2026-W51", "2026-12"
+  taskCompletionScore       Float    @default(0)
+  attendanceScore           Float    @default(0)
+  dailyReportingScore       Float    @default(0)
+  productivityTargetsScore  Float    @default(0)
+  managerEvaluationScore    Float    @default(0)
+  businessContributionScore Float    @default(0)
+  totalScore                Float    @default(0)
+  attendancePercentage      Float    @default(0)
+  taskCompletionRate        Float    @default(0)
+  calculatedAt              DateTime @default(now())
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
+
+  user                      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, periodType, periodKey])
+  @@index([periodType, periodKey])
+  @@map("performance_scores")
+}
+
+model PerformanceReview {
+  id                        String   @id @default(uuid())
+  userId                    String
+  reviewerId                String
+  periodKey                 String   // e.g. "2026-12"
+  managerRating             Float    // 0..100
+  businessContributionScore Float    @default(0) // 0..100
+  targetProgress            Float    @default(0) // 0..100
+  qualityFeedback           String?
+  managerComments           String?
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
+
+  user                      User     @relation("ReviewSubject", fields: [userId], references: [id], onDelete: Cascade)
+  reviewer                  User     @relation("ReviewAuthor", fields: [reviewerId], references: [id])
+
+  @@unique([userId, periodKey])
+  @@index([periodKey])
+  @@map("performance_reviews")
+}
+
+// -----------------------------------------------------------------------------
+// SALES CRM (LEADS, ASSIGNMENTS, ACTIVITIES)
+// -----------------------------------------------------------------------------
+
+model Lead {
+  id                 String           @id @default(uuid())
+  leadCode           String           @unique // e.g. LD-0001
+  customerName       String
+  companyName        String?
+  contactNumber      String
+  email              String?
+  location           String?
+  industry           String?
+  productInterest    String?
+  leadSource         String?
+  estimatedDealValue Float            @default(0)
+  lastInteractionAt  DateTime?
+  nextFollowUpDate   DateTime?
+  status             LeadStatus       @default(NEW_LEAD)
+  notes              String?
+  createdById        String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  deletedAt          DateTime?
+
+  assignments        LeadAssignment[]
+  activities         LeadActivity[]
+
+  @@index([status])
+  @@index([nextFollowUpDate])
+  @@index([contactNumber])
+  @@index([email])
+  @@map("leads")
+}
+
+model LeadAssignment {
+  id         String   @id @default(uuid())
+  leadId     String
+  userId     String
+  assignedAt DateTime @default(now())
+  isPrimary  Boolean  @default(true)
+
+  lead       Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([leadId, userId])
+  @@index([userId])
+  @@map("lead_assignments")
+}
+
+model LeadActivity {
+  id           String      @id @default(uuid())
+  leadId       String
+  userId       String
+  activityType String      // "CALL" | "MEETING" | "NOTE" | "STATUS_CHANGE" | "FOLLOW_UP" | "EMAIL"
+  summary      String
+  details      String?
+  outcome      String?
+  scheduledAt  DateTime?
+  previousStatus LeadStatus?
+  newStatus    LeadStatus?
+  createdAt    DateTime    @default(now())
+
+  lead         Lead        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+  @@index([createdAt])
+  @@map("lead_activities")
+}
+
+// -----------------------------------------------------------------------------
+// NOTIFICATIONS & DEVICE TOKENS
+// -----------------------------------------------------------------------------
+
+model Notification {
+  id        String               @id @default(uuid())
+  userId    String
+  type      NotificationType
+  priority  NotificationPriority @default(NORMAL)
+  title     String
+  message   String
+  data      Json?
+  isRead    Boolean              @default(false)
+  readAt    DateTime?
+  createdAt DateTime             @default(now())
+
+  user      User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  id               String           @id @default(uuid())
+  userId           String
+  notificationType NotificationType
+  inAppEnabled     Boolean          @default(true)
+  pushEnabled      Boolean          @default(true)
+  updatedAt        DateTime         @updatedAt
+
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, notificationType])
+  @@map("notification_preferences")
+}
+
+model DeviceToken {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  platform  String   // "android" | "ios" | "web"
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("device_tokens")
+}
+
+// -----------------------------------------------------------------------------
+// TASK AI CONVERSATIONS & ACTION LOGS
+// -----------------------------------------------------------------------------
+
+model AiConversation {
+  id        String        @id @default(uuid())
+  userId    String
+  title     String        @default("New TASK AI Session")
+  messages  Json          @default("[]") // [{role, content, dataFreshness, reportingPeriod, pendingAction, timestamp}]
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  logs      AiActionLog[]
+
+  @@index([userId])
+  @@map("ai_conversations")
+}
+
+model AiActionLog {
+  id             String          @id @default(uuid())
+  userId         String
+  conversationId String?
+  query          String
+  intent         String
+  toolsInvoked   String[]        @default([])
+  requiresConfirm Boolean        @default(false)
+  confirmed      Boolean         @default(false)
+  actionPayload  Json?
+  responseSummary String?
+  createdAt      DateTime        @default(now())
+
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversation   AiConversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([createdAt])
+  @@map("ai_action_logs")
+}
+
+// -----------------------------------------------------------------------------
+// ATTACHMENTS, AUDIT LOGS, COMPANY SETTINGS & HOLIDAYS
+// -----------------------------------------------------------------------------
+
+model Attachment {
+  id           String       @id @default(uuid())
+  uploadedById String
+  taskId       String?
+  reportId     String?
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  storageKey   String       @unique
+  url          String
+  createdAt    DateTime     @default(now())
+
+  uploadedBy   User         @relation(fields: [uploadedById], references: [id])
+  task         Task?        @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  report       DailyReport? @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+  @@index([reportId])
+  @@map("attachments")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?
+  actorEmail String?
+  actorRole  String?
+  action     String   // e.g., "USER_CREATED", "ROLE_CHANGED", "TASK_APPROVED"
+  entityType String
+  entityId   String?
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model CompanySetting {
+  id                   String   @id @default(uuid())
+  companyName          String   @default("AI7 – Control Intelligence Company")
+  productName          String   @default("TASK")
+  tagline              String   @default("One Team. One Workspace. Complete Control.")
+  timezone             String   @default("Asia/Kolkata")
+  officeName           String   @default("AI7 HQ")
+  officeLatitude       Float    @default(12.9716)
+  officeLongitude      Float    @default(77.5946)
+  officeGeofenceRadius Int      @default(250) // meters
+  enforceGeofence      Boolean  @default(false)
+  dailyReportCutoff    String   @default("19:00")
+  sessionTimeoutMins   Int      @default(10080) // 7 days
+  allowMfa             Boolean  @default(true)
+  updatedAt            DateTime @updatedAt
+  createdAt            DateTime @default(now())
+
+  @@map("company_settings")
+}
+
+model Holiday {
+  id          String   @id @default(uuid())
+  name        String
+  holidayDate DateTime @unique @db.Date
+  isOptional  Boolean  @default(false)
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("holidays")
+}
