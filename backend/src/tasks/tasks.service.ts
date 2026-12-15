@@ -21,24 +21,25 @@ export class TasksService {
     private readonly realtime: RealtimeGateway,
   ) {}
 
+  private lastOverdueSyncAt = 0;
+
   async syncOverdueTasks() {
+    const nowMs = Date.now();
+    if (nowMs - this.lastOverdueSyncAt < 60_000) {
+      return 0;
+    }
+    this.lastOverdueSyncAt = nowMs;
+
     const now = new Date();
-    const overdue = await this.prisma.task.findMany({
+    const res = await this.prisma.task.updateMany({
       where: {
         deletedAt: null,
         deadline: { lt: now },
         status: { in: [TaskStatus.NEW, TaskStatus.ASSIGNED, TaskStatus.IN_PROGRESS, TaskStatus.CHANGES_REQUESTED] },
       },
-      include: { assignments: true },
+      data: { status: TaskStatus.OVERDUE },
     });
-
-    if (overdue.length > 0) {
-      await this.prisma.task.updateMany({
-        where: { id: { in: overdue.map((t) => t.id) } },
-        data: { status: TaskStatus.OVERDUE },
-      });
-    }
-    return overdue.length;
+    return res.count;
   }
 
   async listTasks(actor: AuthUser, filters: { status?: TaskStatus; priority?: TaskPriority; assigneeId?: string; search?: string }) {

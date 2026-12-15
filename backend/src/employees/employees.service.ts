@@ -8,6 +8,7 @@ import {
 import { EmploymentStatus, EmploymentType, RoleCode } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { AuditService } from '../audit/audit.service';
+import { invalidateCachedUser } from '../auth/jwt.strategy';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
@@ -261,6 +262,7 @@ export class EmployeesService {
         data: { revokedAt: new Date() },
       });
     }
+    invalidateCachedUser(id);
 
     await this.audit.log({
       actorId: actor.id,

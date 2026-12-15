@@ -11,6 +11,11 @@ let cachedHandler: any = null;
 export async function getNestServerlessHandler() {
   if (cachedHandler) return cachedHandler;
 
+  if (process.env.DATABASE_URL && !process.env.DATABASE_URL.includes('connection_limit=')) {
+    const sep = process.env.DATABASE_URL.includes('?') ? '&' : '?';
+    process.env.DATABASE_URL = `${process.env.DATABASE_URL}${sep}connection_limit=3&pool_timeout=15`;
+  }
+
   const expressApp = express();
   const app = await NestFactory.create(AppModule, new ExpressAdapter(expressApp), {
     logger: ['error', 'warn'],

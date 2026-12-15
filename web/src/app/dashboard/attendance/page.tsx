@@ -1,20 +1,25 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Check, Clock, Download, LogIn, LogOut, X } from 'lucide-react';
+import { CalendarPlus, Check, Clock, Download, LogIn, LogOut, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { readCache, writeCache } from '@/lib/cache';
 import { formatIstDate, formatIstTime } from '@/lib/format';
 import { useAuth } from '@/lib/auth-context';
 
 export default function AttendancePage() {
   const { user, socket } = useAuth();
-  const [today, setToday] = useState<any>(null);
-  const [records, setRecords] = useState<any[]>([]);
-  const [leaves, setLeaves] = useState<any[]>([]);
-  const [corrections, setCorrections] = useState<any[]>([]);
   const [dateFilter, setDateFilter] = useState('');
   const [deptFilter, setDeptFilter] = useState('');
-  const [departments, setDepartments] = useState<any[]>([]);
+  const [today, setToday] = useState<any>(() => readCache('att_today'));
+  const [records, setRecords] = useState<any[]>(() => readCache('att_records_') || []);
+  const [leaves, setLeaves] = useState<any[]>(() => readCache('att_leaves') || []);
+  const [corrections, setCorrections] = useState<any[]>(() => readCache('att_corrections') || []);
+  const [departments, setDepartments] = useState<any[]>(() => readCache('departments_list') || []);
+  const [showLeaveModal, setShowLeaveModal] = useState(false);
+  const [showCorrectionModal, setShowCorrectionModal] = useState(false);
+  const [leaveForm, setLeaveForm] = useState({ leaveType: 'CASUAL', startDate: '', endDate: '', totalDays: 1, reason: '' });
+  const [corrForm, setCorrForm] = useState({ requestDate: '', reason: '' });
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
@@ -34,14 +39,21 @@ export default function AttendancePage() {
       setLeaves(lvs);
       setCorrections(cors);
       setDepartments(depts);
+      writeCache('att_today', td);
+      writeCache(`att_records_${dateFilter}_${deptFilter}`, list);
+      writeCache('att_leaves', lvs);
+      writeCache('att_corrections', cors);
+      writeCache('departments_list', depts);
     } catch (err: any) {
       setError(err.message);
     }
   }, [dateFilter, deptFilter]);
 
   useEffect(() => {
+    const cached = readCache<any[]>(`att_records_${dateFilter}_${deptFilter}`);
+    if (cached) setRecords(cached);
     load();
-  }, [load]);
+  }, [load, dateFilter, deptFilter]);
 
   useEffect(() => {
     if (!socket) return;
@@ -73,6 +85,32 @@ export default function AttendancePage() {
     }
   };
 
+  const handleBreak = async (onBreak: boolean) => {
+    setError('');
+    try {
+      await apiFetch(onBreak ? '/attendance/break/end' : '/attendance/break/start', { method: 'POST' });
+      load();
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+
+  const submitLeave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await apiFetch('/attendance/leaves', { method: 'POST', body: JSON.stringify(leaveForm) });
+    setShowLeaveModal(false);
+    setLeaveForm({ leaveType: 'CASUAL', startDate: '', endDate: '', totalDays: 1, reason: '' });
+    load();
+  };
+
+  const submitCorrection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await apiFetch('/attendance/corrections', { method: 'POST', body: JSON.stringify(corrForm) });
+    setShowCorrectionModal(false);
+    setCorrForm({ requestDate: '', reason: '' });
+    load();
+  };
+
   const handleExport = async () => {
     const month = new Date().toISOString().slice(0, 7);
     const csv = await apiFetch<string>(`/attendance/export?month=${month}`);
@@ -100,50 +138,85 @@ export default function AttendancePage() {
     load();
   };
 
+  const onBreak = Boolean(today?.record?.currentBreakStart);
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-navy-900 dark:text-white">Attendance, Leaves & Corrections</h2>
           <p className="text-xs text-slate-500">All timestamps stored in UTC and displayed in Asia/Kolkata (IST).</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {!today?.record?.checkInAt && (
-            <button onClick={handleCheckIn} className="btn-primary">
-              <LogIn className="h-4 w-4" /> Check In Now
+            <button onClick={handleCheckIn} className="btn-primary bg-green-600 hover:bg-green-700">
+              <LogIn className="h-4 w-4" /> Check In
             </button>
           )}
           {today?.record?.checkInAt && !today?.record?.checkOutAt && (
-            <button onClick={handleCheckOut} className="btn-secondary">
-              <LogOut className="h-4 w-4" /> Check Out
-            </button>
+            <>
+              <button onClick={() => handleBreak(onBreak)} className="btn-secondary">
+                {onBreak ? 'End Break' : 'Start Break'}
+              </button>
+              <button onClick={handleCheckOut} className="btn-primary">
+                <LogOut className="h-4 w-4" /> Check Out
+              </button>
+            </>
           )}
+          <button onClick={() => setShowLeaveModal(true)} className="btn-secondary">
+            <CalendarPlus className="h-4 w-4" /> Leave
+          </button>
+          <button onClick={() => setShowCorrectionModal(true)} className="btn-secondary">
+            Fix Punch
+          </button>
           {canApprove && (
             <button onClick={handleExport} className="btn-secondary">
-              <Download className="h-4 w-4" /> Export Monthly CSV
+              <Download className="h-4 w-4" /> Export CSV
             </button>
           )}
         </div>
       </div>
 
-      {error && <div className="rounded-lg bg-red-50 p-3 text-xs text-red-700">{error}</div>}
+      {error && <div className="rounded-xl bg-red-50 p-3 text-xs text-red-700">{error}</div>}
 
       {/* Filters */}
       <div className="card flex flex-wrap items-center gap-3 p-4">
         <input type="date" className="input-field w-auto" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} />
-        <select className="input-field w-auto" value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
+        <select className="input-field w-auto min-w-[180px]" value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
           <option value="">All Departments</option>
           {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
         {(dateFilter || deptFilter) && (
-          <button onClick={() => { setDateFilter(''); setDeptFilter(''); }} className="text-xs text-blue-600 hover:underline">
+          <button onClick={() => { setDateFilter(''); setDeptFilter(''); }} className="text-xs font-semibold text-blue-600 hover:underline">
             Clear filters
           </button>
         )}
       </div>
 
-      {/* Attendance Table */}
-      <div className="card overflow-x-auto">
+      {/* Mobile Card List */}
+      <div className="space-y-3 md:hidden">
+        {records.map((r) => (
+          <div key={r.id} className="card p-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-bold">{r.user?.profile ? `${r.user.profile.firstName} ${r.user.profile.lastName}` : r.user?.email}</p>
+                <p className="text-xs text-slate-500">{formatIstDate(r.attendanceDate)}</p>
+              </div>
+              <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                r.status === 'PRESENT' ? 'bg-green-100 text-green-700' :
+                r.status === 'LATE' ? 'bg-orange-100 text-orange-700' : 'bg-slate-100 text-slate-700'
+              }`}>{r.status}</span>
+            </div>
+            <div className="flex justify-between text-xs text-slate-500">
+              <span>In: {formatIstTime(r.checkInAt)} • Out: {formatIstTime(r.checkOutAt)}</span>
+              <span>Work: {r.totalWorkMinutes}m</span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop Attendance Table */}
+      <div className="card hidden overflow-x-auto md:block">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500 dark:border-slate-800 dark:bg-navy-800">
             <tr>
@@ -185,14 +258,14 @@ export default function AttendancePage() {
       </div>
 
       {/* Leaves & Corrections */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <div className="card p-5 space-y-3">
           <h3 className="text-sm font-bold">Leave Requests</h3>
           {leaves.length === 0 ? (
             <p className="text-xs text-slate-400">No leave requests found.</p>
           ) : (
             leaves.map((l) => (
-              <div key={l.id} className="flex items-center justify-between rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+              <div key={l.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
                 <div>
                   <p className="text-sm font-semibold">
                     {l.user?.profile ? `${l.user.profile.firstName} ${l.user.profile.lastName}` : l.user?.email} • {l.leaveType}
@@ -201,12 +274,12 @@ export default function AttendancePage() {
                     {formatIstDate(l.startDate)} → {formatIstDate(l.endDate)} ({l.totalDays}d) • {l.reason}
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <span className="text-xs font-semibold">{l.status}</span>
                   {canApprove && l.status === 'PENDING' && (
                     <>
-                      <button onClick={() => reviewLeave(l.id, 'APPROVED')} className="rounded bg-green-600 p-1 text-white"><Check className="h-3.5 w-3.5" /></button>
-                      <button onClick={() => reviewLeave(l.id, 'REJECTED')} className="rounded bg-red-600 p-1 text-white"><X className="h-3.5 w-3.5" /></button>
+                      <button onClick={() => reviewLeave(l.id, 'APPROVED')} className="rounded-lg bg-green-600 p-1.5 text-white"><Check className="h-3.5 w-3.5" /></button>
+                      <button onClick={() => reviewLeave(l.id, 'REJECTED')} className="rounded-lg bg-red-600 p-1.5 text-white"><X className="h-3.5 w-3.5" /></button>
                     </>
                   )}
                 </div>
@@ -221,7 +294,7 @@ export default function AttendancePage() {
             <p className="text-xs text-slate-400">No correction requests found.</p>
           ) : (
             corrections.map((c) => (
-              <div key={c.id} className="flex items-center justify-between rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+              <div key={c.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
                 <div>
                   <p className="text-sm font-semibold">
                     {c.user?.profile ? `${c.user.profile.firstName} ${c.user.profile.lastName}` : c.user?.email}
@@ -230,12 +303,12 @@ export default function AttendancePage() {
                     Date: {formatIstDate(c.requestDate)} • {c.reason}
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <span className="text-xs font-semibold">{c.status}</span>
                   {canApprove && c.status === 'PENDING' && (
                     <>
-                      <button onClick={() => reviewCorrection(c.id, 'APPROVED')} className="rounded bg-green-600 p-1 text-white"><Check className="h-3.5 w-3.5" /></button>
-                      <button onClick={() => reviewCorrection(c.id, 'REJECTED')} className="rounded bg-red-600 p-1 text-white"><X className="h-3.5 w-3.5" /></button>
+                      <button onClick={() => reviewCorrection(c.id, 'APPROVED')} className="rounded-lg bg-green-600 p-1.5 text-white"><Check className="h-3.5 w-3.5" /></button>
+                      <button onClick={() => reviewCorrection(c.id, 'REJECTED')} className="rounded-lg bg-red-600 p-1.5 text-white"><X className="h-3.5 w-3.5" /></button>
                     </>
                   )}
                 </div>
@@ -244,6 +317,45 @@ export default function AttendancePage() {
           )}
         </div>
       </div>
+
+      {showLeaveModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+          <form onSubmit={submitLeave} className="card w-full max-w-md space-y-3 p-6">
+            <h3 className="text-lg font-bold">Request Leave</h3>
+            <select className="input-field" value={leaveForm.leaveType} onChange={(e) => setLeaveForm({ ...leaveForm, leaveType: e.target.value })}>
+              <option value="CASUAL">Casual Leave</option>
+              <option value="SICK">Sick Leave</option>
+              <option value="EARNED">Earned Leave</option>
+              <option value="COMP_OFF">Comp Off</option>
+              <option value="UNPAID">Unpaid Leave</option>
+            </select>
+            <div className="grid grid-cols-2 gap-2">
+              <input required type="date" className="input-field" value={leaveForm.startDate} onChange={(e) => setLeaveForm({ ...leaveForm, startDate: e.target.value })} />
+              <input required type="date" className="input-field" value={leaveForm.endDate} onChange={(e) => setLeaveForm({ ...leaveForm, endDate: e.target.value })} />
+            </div>
+            <input required type="number" step="0.5" min={0.5} placeholder="Total Days" className="input-field" value={leaveForm.totalDays} onChange={(e) => setLeaveForm({ ...leaveForm, totalDays: Number(e.target.value) })} />
+            <textarea required rows={2} placeholder="Reason" className="input-field" value={leaveForm.reason} onChange={(e) => setLeaveForm({ ...leaveForm, reason: e.target.value })} />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setShowLeaveModal(false)} className="btn-secondary">Cancel</button>
+              <button type="submit" className="btn-primary">Submit Request</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {showCorrectionModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+          <form onSubmit={submitCorrection} className="card w-full max-w-md space-y-3 p-6">
+            <h3 className="text-lg font-bold">Attendance Correction</h3>
+            <input required type="date" className="input-field" value={corrForm.requestDate} onChange={(e) => setCorrForm({ ...corrForm, requestDate: e.target.value })} />
+            <textarea required rows={3} placeholder="Reason & actual check-in/out times" className="input-field" value={corrForm.reason} onChange={(e) => setCorrForm({ ...corrForm, reason: e.target.value })} />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setShowCorrectionModal(false)} className="btn-secondary">Cancel</button>
+              <button type="submit" className="btn-primary">Submit Request</button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

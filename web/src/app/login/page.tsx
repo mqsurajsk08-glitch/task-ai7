@@ -1,19 +1,32 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Lock, Mail, ShieldAlert } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, ShieldAlert } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
+import { API_BASE_URL } from '@/lib/format';
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, user, loading } = useAuth();
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [mfaCode, setMfaCode] = useState('');
   const [mfaRequired, setMfaRequired] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!loading && user) {
+      router.replace('/dashboard');
+    }
+  }, [loading, user, router]);
+
+  useEffect(() => {
+    // Pre-warm serverless API & database pool silently while user opens login page
+    fetch(`${API_BASE_URL}/auth/health`).catch(() => {});
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -34,25 +47,25 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-navy-950 via-navy-900 to-navy-800 px-4">
-      <div className="w-full max-w-md rounded-2xl border border-white/10 bg-white p-8 shadow-2xl dark:border-slate-800 dark:bg-navy-900">
-        <div className="mb-8 text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-navy-900 text-xl font-bold text-white dark:bg-blue-600">
+    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-navy-950 via-navy-900 to-navy-800 px-4 py-8">
+      <div className="w-full max-w-md rounded-3xl border border-white/10 bg-white/95 p-7 shadow-2xl backdrop-blur sm:p-9 dark:border-slate-800 dark:bg-navy-900">
+        <div className="mb-7 text-center">
+          <div className="mx-auto mb-3.5 flex h-13 w-13 h-12 w-12 items-center justify-center rounded-2xl bg-navy-900 text-xl font-bold text-white shadow-md dark:bg-blue-600">
             T
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-navy-900 dark:text-white">
-            TASK <span className="text-sm font-medium text-blue-600">by AI7</span>
+            TASK <span className="text-sm font-semibold text-blue-600">by AI7</span>
           </h1>
           <p className="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400">
             One Team. One Workspace. Complete Control.
           </p>
           <p className="mt-0.5 text-[11px] text-slate-400">
-            AI7 – Control Intelligence Company • Internal Portal
+            AI7 – Control Intelligence Company
           </p>
         </div>
 
         {error && (
-          <div className="mb-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/50 dark:text-red-300">
+          <div className="mb-4 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/50 dark:text-red-300">
             <ShieldAlert className="h-4 w-4 shrink-0" />
             <span>{error}</span>
           </div>
@@ -60,46 +73,57 @@ export default function LoginPage() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+            <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
               AI7 Work Email
             </label>
             <div className="relative">
-              <Mail className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+              <Mail className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
               <input
                 type="email"
                 required
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@ai7.io"
-                className="input-field pl-9"
+                className="input-field pl-10"
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+            <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
               Password
             </label>
             <div className="relative">
-              <Lock className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+              <Lock className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 required
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter your password"
-                className="input-field pl-9"
+                className="input-field pl-10 pr-10"
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label="Toggle password visibility"
+                className="absolute right-3 top-2.5 rounded-lg p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
             </div>
           </div>
 
           {mfaRequired && (
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
                 Authenticator MFA Code
               </label>
               <input
                 type="text"
+                inputMode="numeric"
                 required
                 value={mfaCode}
                 onChange={(e) => setMfaCode(e.target.value)}
@@ -109,8 +133,8 @@ export default function LoginPage() {
             </div>
           )}
 
-          <button type="submit" disabled={submitting} className="btn-primary w-full py-2.5">
-            {submitting ? 'Authenticating...' : mfaRequired ? 'Verify & Sign In' : 'Sign In to Workspace'}
+          <button type="submit" disabled={submitting} className="btn-primary w-full py-3 text-sm">
+            {submitting ? 'Signing in...' : mfaRequired ? 'Verify & Sign In' : 'Sign In to Workspace'}
           </button>
         </form>
       </div>

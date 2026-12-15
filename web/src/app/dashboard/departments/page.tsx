@@ -3,12 +3,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Building2, Plus, Users } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { readCache, writeCache } from '@/lib/cache';
 import { useAuth } from '@/lib/auth-context';
 
 export default function DepartmentsPage() {
   const { user } = useAuth();
-  const [departments, setDepartments] = useState<any[]>([]);
-  const [employees, setEmployees] = useState<any[]>([]);
+  const [departments, setDepartments] = useState<any[]>(() => readCache('departments_list') || []);
+  const [employees, setEmployees] = useState<any[]>(() => readCache('employees_all') || []);
   const [deptForm, setDeptForm] = useState({ name: '', code: '', description: '' });
   const [teamForm, setTeamForm] = useState({ name: '', departmentId: '', managerId: '', description: '' });
   const [error, setError] = useState('');
@@ -18,6 +19,8 @@ export default function DepartmentsPage() {
       const [depts, emps] = await Promise.all([apiFetch('/departments'), apiFetch('/employees')]);
       setDepartments(depts);
       setEmployees(emps);
+      writeCache('departments_list', depts);
+      writeCache('employees_all', emps);
     } catch (err: any) {
       setError(err.message);
     }

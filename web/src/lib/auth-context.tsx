@@ -3,7 +3,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { apiFetch, clearTokens, getAccessToken, setTokens } from './api';
+import { clearAllCache } from './cache';
 import { WS_BASE_URL } from './format';
+
+const USER_CACHE_KEY = 'task_ai7_user_profile';
 
 export interface CurrentUserData {
   id: string;
@@ -37,6 +40,26 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function saveCachedUser(u: CurrentUserData | null) {
+  if (typeof window === 'undefined') return;
+  try {
+    if (u) localStorage.setItem(USER_CACHE_KEY, JSON.stringify(u));
+    else localStorage.removeItem(USER_CACHE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+function readCachedUser(): CurrentUserData | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(USER_CACHE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<CurrentUserData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -48,6 +71,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const isDark = savedTheme === 'dark';
     setDarkMode(isDark);
     document.documentElement.classList.toggle('dark', isDark);
+
+    // Hydrate cached user instantaneously to eliminate /auth/me waterfall
+    const token = getAccessToken();
+    const cached = readCachedUser();
+    if (token && cached) {
+      setUser(cached);
+      setLoading(false);
+    }
   }, []);
 
   const toggleDarkMode = useCallback(() => {
@@ -62,16 +93,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const refreshUser = useCallback(async () => {
     const token = getAccessToken();
     if (!token) {
+      saveCachedUser(null);
       setUser(null);
       setLoading(false);
       return;
     }
     try {
       const me = await apiFetch<CurrentUserData>('/auth/me');
+      saveCachedUser(me);
       setUser(me);
-    } catch {
-      clearTokens();
-      setUser(null);
+    } catch (err: any) {
+      if (err?.status === 401 || err?.status === 403) {
+        clearTokens();
+        saveCachedUser(null);
+        clearAllCache();
+        setUser(null);
+      }
     } finally {
       setLoading(false);
     }
@@ -108,8 +145,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (res.mfaRequired) {
       return { mfaRequired: true };
     }
+    clearAllCache();
     setTokens(res.accessToken, res.refreshToken);
+    saveCachedUser(res.user);
     setUser(res.user);
+    setLoading(false);
     return { mfaRequired: false };
   };
 
@@ -120,6 +160,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // ignore
     }
     clearTokens();
+    saveCachedUser(null);
+    clearAllCache();
     setUser(null);
   };
 

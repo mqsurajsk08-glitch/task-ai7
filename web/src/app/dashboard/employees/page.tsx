@@ -3,16 +3,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Plus, Search, Shield, UserCheck, UserX } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { readCache, writeCache } from '@/lib/cache';
 import { formatIstDate } from '@/lib/format';
 import { useAuth } from '@/lib/auth-context';
 
 export default function EmployeesPage() {
   const { user } = useAuth();
-  const [employees, setEmployees] = useState<any[]>([]);
-  const [departments, setDepartments] = useState<any[]>([]);
-  const [schedules, setSchedules] = useState<any[]>([]);
   const [search, setSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState('');
+  const [employees, setEmployees] = useState<any[]>(() => readCache('employees_all') || []);
+  const [departments, setDepartments] = useState<any[]>(() => readCache('departments_list') || []);
+  const [schedules, setSchedules] = useState<any[]>(() => readCache('schedules_list') || []);
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<any>(null);
   const [error, setError] = useState('');
@@ -45,6 +46,9 @@ export default function EmployeesPage() {
       setEmployees(emps);
       setDepartments(depts);
       setSchedules(scheds);
+      if (!search && !deptFilter) writeCache('employees_all', emps);
+      writeCache('departments_list', depts);
+      writeCache('schedules_list', scheds);
     } catch (err: any) {
       setError(err.message);
     }
@@ -135,8 +139,8 @@ export default function EmployeesPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-navy-900 dark:text-white">Employee & Intern Directory</h2>
           <p className="text-xs text-slate-500">Manage AI7 staff profiles, roles, departments, managers, and work schedules.</p>
@@ -144,27 +148,27 @@ export default function EmployeesPage() {
         {canManage && (
           <button onClick={() => setShowCreate(true)} className="btn-primary">
             <Plus className="h-4 w-4" />
-            Add Employee / Intern
+            Add Employee
           </button>
         )}
       </div>
 
-      {error && <div className="rounded-lg bg-red-50 p-3 text-xs text-red-700">{error}</div>}
+      {error && <div className="rounded-xl bg-red-50 p-3 text-xs text-red-700">{error}</div>}
 
       <div className="card flex flex-wrap items-center gap-3 p-4">
-        <div className="relative flex-1 min-w-[220px]">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by name, code, or email..."
-            className="input-field pl-9"
+            className="input-field pl-10"
           />
         </div>
         <select
           value={deptFilter}
           onChange={(e) => setDeptFilter(e.target.value)}
-          className="input-field w-auto min-w-[200px]"
+          className="input-field w-full sm:w-auto sm:min-w-[200px]"
         >
           <option value="">All Departments</option>
           {departments.map((d) => (
@@ -173,7 +177,61 @@ export default function EmployeesPage() {
         </select>
       </div>
 
-      <div className="card overflow-x-auto">
+      {/* Mobile Card View */}
+      <div className="space-y-3 md:hidden">
+        {employees.map((emp) => {
+          const p = emp.profile;
+          const name = p ? `${p.firstName} ${p.lastName}` : emp.email;
+          return (
+            <div key={emp.id} className="card p-4 space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-navy-900 dark:text-white">{name}</h3>
+                  <p className="text-xs text-slate-500">{p?.employeeCode} • {p?.designation}</p>
+                  <p className="text-xs text-slate-400">{emp.email}</p>
+                </div>
+                <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                  emp.isActive ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                }`}>
+                  {emp.isActive ? 'ACTIVE' : 'INACTIVE'}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                <span>{emp.role.name} • {p?.department?.name || 'No Dept'}</span>
+                {canManage && (
+                  <div className="flex gap-3">
+                    <button
+                      onClick={() =>
+                        setEditing({
+                          id: emp.id,
+                          name,
+                          roleCode: emp.role.code,
+                          designation: p?.designation || '',
+                          employmentType: p?.employmentType || 'FULL_TIME',
+                          employmentStatus: p?.employmentStatus || 'ACTIVE',
+                          departmentId: p?.departmentId || '',
+                          managerId: p?.managerId || '',
+                          workScheduleId: p?.workScheduleId || '',
+                          onboardingDone: Boolean(p?.onboardingDone),
+                        })
+                      }
+                      className="font-semibold text-blue-600"
+                    >
+                      Edit
+                    </button>
+                    <button onClick={() => handleToggleActive(emp)} className="font-semibold text-orange-600">
+                      {emp.isActive ? 'Deactivate' : 'Activate'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Desktop Table View */}
+      <div className="card hidden overflow-x-auto md:block">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500 dark:border-slate-800 dark:bg-navy-800">
             <tr>
@@ -268,7 +326,7 @@ export default function EmployeesPage() {
 
       {/* Create Employee Modal */}
       {showCreate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
           <form onSubmit={handleCreate} className="card w-full max-w-lg space-y-3 p-6 max-h-[90vh] overflow-y-auto">
             <h3 className="text-lg font-bold">Add AI7 Employee / Intern</h3>
             <div className="grid grid-cols-2 gap-3">
@@ -326,7 +384,7 @@ export default function EmployeesPage() {
 
       {/* Edit Employee Modal */}
       {editing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
           <form onSubmit={handleSaveEdit} className="card w-full max-w-md space-y-3 p-6">
             <h3 className="text-lg font-bold">Edit {editing.name}</h3>
             <input className="input-field" value={editing.designation} onChange={(e) => setEditing({ ...editing, designation: e.target.value })} placeholder="Designation" />

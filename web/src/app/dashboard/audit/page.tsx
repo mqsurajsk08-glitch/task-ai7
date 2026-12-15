@@ -3,11 +3,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { readCache, writeCache } from '@/lib/cache';
 import { formatIstDateTime } from '@/lib/format';
 
 export default function AuditLogsPage() {
-  const [logs, setLogs] = useState<any[]>([]);
   const [actionFilter, setActionFilter] = useState('');
+  const [logs, setLogs] = useState<any[]>(() => readCache('audit_logs') || []);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
@@ -15,6 +16,7 @@ export default function AuditLogsPage() {
       const qs = actionFilter ? `?action=${encodeURIComponent(actionFilter)}` : '';
       const res = await apiFetch<any>(`/audit-logs${qs}`);
       setLogs(res.items || []);
+      if (!actionFilter) writeCache('audit_logs', res.items || []);
     } catch (err: any) {
       setError(err.message);
     }

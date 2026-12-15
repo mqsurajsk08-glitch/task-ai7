@@ -49,42 +49,60 @@ export class AnalyticsService {
       leadWhere.assignments = { some: { userId: actor.id } };
     }
 
-    const [users, todayAttendance, tasks, leads, monthlyScores, recentAttendance, recentReports] =
+    const [users, recentAttendance, tasks, leads, monthlyScores, recentReports, unreadNotificationsCount] =
       await Promise.all([
         this.prisma.user.findMany({
           where: employeeWhere,
-          include: { profile: { include: { department: true } } },
-        }),
-        this.prisma.attendance.findMany({
-          where: {
-            attendanceDate: todayIst,
-            user: employeeWhere,
+          select: {
+            id: true,
+            email: true,
+            profile: { select: { employmentType: true, firstName: true, lastName: true, employeeCode: true } },
           },
-        }),
-        this.prisma.task.findMany({ where: taskWhere }),
-        this.prisma.lead.findMany({ where: leadWhere }),
-        this.prisma.performanceScore.findMany({
-          where: {
-            periodType: 'MONTHLY',
-            periodKey: keys.monthly,
-            user: employeeWhere,
-          },
-          include: {
-            user: {
-              select: {
-                id: true,
-                email: true,
-                profile: { select: { firstName: true, lastName: true, employeeCode: true, employmentType: true } },
-              },
-            },
-          },
-          orderBy: { totalScore: 'desc' },
         }),
         this.prisma.attendance.findMany({
           where: {
             attendanceDate: { gte: new Date(todayIst.getTime() - 6 * 86400000), lte: todayIst },
             user: employeeWhere,
           },
+          select: {
+            userId: true,
+            attendanceDate: true,
+            status: true,
+            totalWorkMinutes: true,
+            checkInAt: true,
+            checkOutAt: true,
+            currentBreakStart: true,
+          },
+        }),
+        this.prisma.task.findMany({
+          where: taskWhere,
+          select: { status: true },
+        }),
+        this.prisma.lead.findMany({
+          where: leadWhere,
+          select: { status: true, estimatedDealValue: true },
+        }),
+        this.prisma.performanceScore.findMany({
+          where: {
+            periodType: 'MONTHLY',
+            periodKey: keys.monthly,
+            user: employeeWhere,
+          },
+          select: {
+            userId: true,
+            totalScore: true,
+            taskCompletionRate: true,
+            attendancePercentage: true,
+            user: {
+              select: {
+                id: true,
+                email: true,
+                profile: { select: { firstName: true, lastName: true, employeeCode: true } },
+              },
+            },
+          },
+          orderBy: { totalScore: 'desc' },
+          take: 15,
         }),
         this.prisma.dailyReport.findMany({
           where: {
@@ -92,8 +110,18 @@ export class AnalyticsService {
             reportDate: { gte: new Date(todayIst.getTime() - 6 * 86400000), lte: todayIst },
             user: employeeWhere,
           },
+          select: { reportDate: true, status: true },
+        }),
+        this.prisma.notification.count({
+          where: { userId: actor.id, isRead: false },
         }),
       ]);
+
+    const todayStr = todayIst.toISOString().slice(0, 10);
+    const todayAttendance = recentAttendance.filter(
+      (a) => a.attendanceDate.toISOString().slice(0, 10) === todayStr,
+    );
+    const myTodayAttendance = todayAttendance.find((a) => a.userId === actor.id) || null;
 
     const totalEmployees = users.filter((u) => u.profile?.employmentType !== EmploymentType.INTERN).length;
     const totalInterns = users.filter((u) => u.profile?.employmentType === EmploymentType.INTERN).length;
@@ -180,6 +208,8 @@ export class AnalyticsService {
     return {
       dateIst: formatIstDateString(),
       generatedAtIst: formatIstDisplay(),
+      unreadNotificationsCount,
+      myTodayAttendance,
       kpis: {
         totalEmployees,
         totalInterns,

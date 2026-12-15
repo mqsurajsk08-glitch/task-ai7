@@ -1,8 +1,29 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
-import { PrismaService } from '../prisma/prisma.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
+import { PrismaService } from '../prisma/prisma.service';
+
+interface CachedSession {
+  user: AuthUser;
+  expiresAtMs: number;
+  cachedUntilMs: number;
+}
+
+const SESSION_CACHE = new Map<string, CachedSession>();
+const CACHE_TTL_MS = 60_000;
+
+export function invalidateCachedSession(sessionId: string) {
+  SESSION_CACHE.delete(sessionId);
+}
+
+export function invalidateCachedUser(userId: string) {
+  for (const [sid, entry] of SESSION_CACHE.entries()) {
+    if (entry.user.id === userId) {
+      SESSION_CACHE.delete(sid);
+    }
+  }
+}
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -15,31 +36,47 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: { sub: string; sessionId: string }): Promise<AuthUser> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: payload.sub },
+    const now = Date.now();
+    const cached = SESSION_CACHE.get(payload.sessionId);
+    if (cached && cached.cachedUntilMs > now && cached.expiresAtMs > now) {
+      return cached.user;
+    }
+
+    // Single roundtrip fetching session + user + role + permissions + profile
+    const session = await this.prisma.userSession.findUnique({
+      where: { id: payload.sessionId },
       include: {
-        role: {
+        user: {
           include: {
-            permissions: { include: { permission: true } },
+            role: {
+              include: {
+                permissions: { include: { permission: { select: { key: true } } } },
+              },
+            },
+            profile: {
+              select: {
+                firstName: true,
+                lastName: true,
+                departmentId: true,
+              },
+            },
           },
         },
-        profile: true,
       },
     });
 
-    if (!user || !user.isActive || user.deletedAt) {
-      throw new UnauthorizedException('Account is inactive or deleted');
-    }
-
-    const session = await this.prisma.userSession.findUnique({
-      where: { id: payload.sessionId },
-    });
-
-    if (!session || session.revokedAt || session.expiresAt < new Date()) {
+    if (!session || session.revokedAt || session.expiresAt.getTime() < now) {
+      SESSION_CACHE.delete(payload.sessionId);
       throw new UnauthorizedException('Session expired or revoked');
     }
 
-    return {
+    const user = session.user;
+    if (!user || !user.isActive || user.deletedAt || user.id !== payload.sub) {
+      SESSION_CACHE.delete(payload.sessionId);
+      throw new UnauthorizedException('Account is inactive or deleted');
+    }
+
+    const authUser: AuthUser = {
       id: user.id,
       email: user.email,
       roleCode: user.role.code,
@@ -50,5 +87,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       lastName: user.profile?.lastName,
       departmentId: user.profile?.departmentId,
     };
+
+    SESSION_CACHE.set(payload.sessionId, {
+      user: authUser,
+      expiresAtMs: session.expiresAt.getTime(),
+      cachedUntilMs: now + CACHE_TTL_MS,
+    });
+
+    return authUser;
   }
 }

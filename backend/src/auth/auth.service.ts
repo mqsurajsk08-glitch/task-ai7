@@ -14,6 +14,9 @@ import { AuditService } from '../audit/audit.service';
 import { decryptText, encryptText } from '../common/utils/crypto.util';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { ChangePasswordDto, LoginDto } from './auth.dto';
+import { invalidateCachedSession } from './jwt.strategy';
+
+let cachedSessionTimeoutMins: { value: number; expiresAt: number } | null = null;
 
 @Injectable()
 export class AuthService {
@@ -92,8 +95,14 @@ export class AuthService {
       }
     }
 
-    const settings = await this.prisma.companySetting.findFirst();
-    const sessionTimeoutMins = settings?.sessionTimeoutMins || 10080;
+    let sessionTimeoutMins = 10080;
+    if (cachedSessionTimeoutMins && cachedSessionTimeoutMins.expiresAt > Date.now()) {
+      sessionTimeoutMins = cachedSessionTimeoutMins.value;
+    } else {
+      const settings = await this.prisma.companySetting.findFirst({ select: { sessionTimeoutMins: true } });
+      sessionTimeoutMins = settings?.sessionTimeoutMins || 10080;
+      cachedSessionTimeoutMins = { value: sessionTimeoutMins, expiresAt: Date.now() + 300_000 };
+    }
     const sessionId = uuid();
     const refreshRaw = `${sessionId}.${uuid()}`;
     const refreshTokenHash = await bcrypt.hash(refreshRaw, 8);
@@ -114,6 +123,17 @@ export class AuthService {
           expiresAt,
         },
       }),
+      this.prisma.auditLog.create({
+        data: {
+          actorId: user.id,
+          actorEmail: user.email,
+          actorRole: user.role.code,
+          action: 'LOGIN_SUCCESS',
+          entityType: 'UserSession',
+          entityId: sessionId,
+          ipAddress: meta.ip ?? null,
+        },
+      }),
     ]);
 
     const accessToken = await this.jwtService.signAsync(
@@ -130,16 +150,6 @@ export class AuthService {
       { sub: user.id, sessionId, token: refreshRaw },
       { secret: this.getRefreshSecret(), expiresIn: (process.env.JWT_REFRESH_EXPIRES_IN || '7d') as any },
     );
-
-    await this.audit.log({
-      actorId: user.id,
-      actorEmail: user.email,
-      actorRole: user.role.code,
-      action: 'LOGIN_SUCCESS',
-      entityType: 'UserSession',
-      entityId: sessionId,
-      ipAddress: meta.ip,
-    });
 
     return {
       mfaRequired: false,
@@ -219,6 +229,7 @@ export class AuthService {
   }
 
   async logout(user: AuthUser) {
+    invalidateCachedSession(user.sessionId);
     await this.prisma.userSession.updateMany({
       where: { id: user.sessionId, userId: user.id, revokedAt: null },
       data: { revokedAt: new Date() },

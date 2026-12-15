@@ -8,6 +8,8 @@ import { CreatePerformanceReviewDto, UpsertPerformanceConfigDto } from './perfor
 
 @Injectable()
 export class PerformanceService {
+  private teamPerfCache = new Map<string, { data: any; expiresAt: number }>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
@@ -253,6 +255,11 @@ export class PerformanceService {
   async getTeamPerformance(actor: AuthUser, month?: string) {
     const keys = getIstPeriodKeys();
     const periodKey = month || keys.monthly;
+    const cacheKey = `${actor.roleCode}:${actor.id}:${periodKey}`;
+    const cached = this.teamPerfCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data;
+    }
 
     const userWhere: any = { isActive: true, deletedAt: null };
     if (actor.roleCode === RoleCode.EMPLOYEE) {
@@ -298,10 +305,13 @@ export class PerformanceService {
         ? Number((results.reduce((s, r) => s + r.score.totalScore, 0) / results.length).toFixed(2))
         : 0;
 
-    return { periodKey, averageCompanyOrTeamScore: avgScore, employees: results };
+    const result = { periodKey, averageCompanyOrTeamScore: avgScore, employees: results };
+    this.teamPerfCache.set(cacheKey, { data: result, expiresAt: Date.now() + 60_000 });
+    return result;
   }
 
   async submitReview(dto: CreatePerformanceReviewDto, actor: AuthUser) {
+    this.teamPerfCache.clear();
     if (dto.userId === actor.id && actor.roleCode !== RoleCode.SUPER_ADMIN) {
       throw new ForbiddenException('Cannot evaluate yourself');
     }

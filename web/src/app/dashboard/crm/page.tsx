@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { PhoneCall, Plus, Search } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { readCache, writeCache } from '@/lib/cache';
 import { formatCurrencyInr, formatIstDate } from '@/lib/format';
 import { useAuth } from '@/lib/auth-context';
 
@@ -20,8 +21,8 @@ const LEAD_STAGES = [
 
 export default function CrmPage() {
   const { socket } = useAuth();
-  const [leads, setLeads] = useState<any[]>([]);
-  const [analytics, setAnalytics] = useState<any>(null);
+  const [leads, setLeads] = useState<any[]>(() => readCache('crm_leads') || []);
+  const [analytics, setAnalytics] = useState<any>(() => readCache('crm_analytics'));
   const [selected, setSelected] = useState<any>(null);
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState('');
@@ -53,6 +54,8 @@ export default function CrmPage() {
       ]);
       setLeads(list);
       setAnalytics(stats);
+      if (!search && !stageFilter) writeCache('crm_leads', list);
+      writeCache('crm_analytics', stats);
     } catch (err: any) {
       setError(err.message);
     }

@@ -3,17 +3,20 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Bell, CheckCheck, Megaphone } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { readCache, writeCache } from '@/lib/cache';
 import { formatIstDateTime } from '@/lib/format';
 import { useAuth } from '@/lib/auth-context';
 
 export default function NotificationsPage() {
   const { user, socket } = useAuth();
-  const [items, setItems] = useState<any[]>([]);
+  const [items, setItems] = useState<any[]>(() => readCache('notifications_list') || []);
   const [annForm, setAnnForm] = useState({ title: '', message: '' });
 
   const load = useCallback(async () => {
     const data = await apiFetch<any[]>('/notifications');
     setItems(data);
+    writeCache('notifications_list', data);
+    writeCache('unread_count', data.filter((n) => !n.isRead).length);
   }, []);
 
   useEffect(() => {

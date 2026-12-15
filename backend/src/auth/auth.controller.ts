@@ -12,6 +12,13 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Public()
+  @Get('health')
+  @ApiOperation({ summary: 'Fast health and warmup endpoint' })
+  health() {
+    return { ok: true, service: 'TASK by AI7', timestamp: new Date().toISOString() };
+  }
+
+  @Public()
   @Post('login')
   @ApiOperation({ summary: 'Login with email, password, and optional TOTP MFA code' })
   login(@Body() dto: LoginDto, @Req() req: Request) {

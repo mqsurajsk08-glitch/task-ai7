@@ -3,13 +3,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Award, Settings2, Star } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { readCache, writeCache } from '@/lib/cache';
 import { useAuth } from '@/lib/auth-context';
 
 export default function PerformancePage() {
   const { user } = useAuth();
-  const [myPerf, setMyPerf] = useState<any>(null);
-  const [teamPerf, setTeamPerf] = useState<any>(null);
-  const [configs, setConfigs] = useState<any[]>([]);
+  const [myPerf, setMyPerf] = useState<any>(() => readCache('perf_me'));
+  const [teamPerf, setTeamPerf] = useState<any>(() => readCache('perf_team'));
+  const [configs, setConfigs] = useState<any[]>(() => readCache('perf_configs') || []);
   const [reviewTarget, setReviewTarget] = useState<any>(null);
   const [reviewForm, setReviewForm] = useState({
     managerRating: 85,
@@ -30,6 +31,9 @@ export default function PerformancePage() {
       setMyPerf(me);
       setTeamPerf(team);
       setConfigs(cfgs);
+      writeCache('perf_me', me);
+      writeCache('perf_team', team);
+      writeCache('perf_configs', cfgs);
     } catch (err: any) {
       setError(err.message);
     }
