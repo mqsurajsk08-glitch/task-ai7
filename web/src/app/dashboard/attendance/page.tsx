@@ -24,36 +24,31 @@ export default function AttendancePage() {
 
   const load = useCallback(async () => {
     try {
-      const qs = new URLSearchParams();
-      if (dateFilter) qs.set('date', dateFilter);
-      if (deptFilter) qs.set('departmentId', deptFilter);
-      const [td, list, lvs, cors, depts] = await Promise.all([
-        apiFetch('/attendance/today'),
-        apiFetch(`/attendance?${qs.toString()}`),
-        apiFetch('/attendance/leaves'),
-        apiFetch('/attendance/corrections'),
-        apiFetch('/departments'),
-      ]);
-      setToday(td);
-      setRecords(list);
-      setLeaves(lvs);
-      setCorrections(cors);
-      setDepartments(depts);
-      writeCache('att_today', td);
-      writeCache(`att_records_${dateFilter}_${deptFilter}`, list);
-      writeCache('att_leaves', lvs);
-      writeCache('att_corrections', cors);
-      writeCache('departments_list', depts);
+      const ws = await apiFetch<any>('/attendance/workspace');
+      setToday(ws.today);
+      setRecords(ws.records || []);
+      setLeaves(ws.leaves || []);
+      setCorrections(ws.corrections || []);
+      setDepartments(ws.departments || []);
+      writeCache('att_today', ws.today);
+      writeCache('att_records__', ws.records || []);
+      writeCache('att_leaves', ws.leaves || []);
+      writeCache('att_corrections', ws.corrections || []);
+      writeCache('departments_list', ws.departments || []);
     } catch (err: any) {
       setError(err.message);
     }
-  }, [dateFilter, deptFilter]);
+  }, []);
 
   useEffect(() => {
-    const cached = readCache<any[]>(`att_records_${dateFilter}_${deptFilter}`);
-    if (cached) setRecords(cached);
     load();
-  }, [load, dateFilter, deptFilter]);
+  }, [load]);
+
+  const filteredRecords = records.filter((r) => {
+    if (dateFilter && String(r.attendanceDate).slice(0, 10) !== dateFilter) return false;
+    if (deptFilter && r.user?.profile?.department?.id !== deptFilter) return false;
+    return true;
+  });
 
   useEffect(() => {
     if (!socket) return;
@@ -195,7 +190,7 @@ export default function AttendancePage() {
 
       {/* Mobile Card List */}
       <div className="space-y-3 md:hidden">
-        {records.map((r) => (
+        {filteredRecords.map((r) => (
           <div key={r.id} className="card p-4 space-y-2">
             <div className="flex items-center justify-between">
               <div>
@@ -229,7 +224,7 @@ export default function AttendancePage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-            {records.map((r) => (
+            {filteredRecords.map((r) => (
               <tr key={r.id}>
                 <td className="px-4 py-3">
                   <div className="font-semibold">

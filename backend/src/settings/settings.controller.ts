@@ -11,6 +11,17 @@ import { SettingsService } from './settings.service';
 export class SettingsController {
   constructor(private readonly settingsService: SettingsService) {}
 
+  @Get('workspace')
+  @ApiOperation({ summary: 'Combined company settings, schedules, and holidays in 1 call' })
+  async workspace() {
+    const [company, schedules, holidays] = await Promise.all([
+      this.settingsService.getCompanySettings(),
+      this.settingsService.listWorkSchedules(),
+      this.settingsService.listHolidays(),
+    ]);
+    return { company, schedules, holidays };
+  }
+
   @Get('company')
   @ApiOperation({ summary: 'Get company configuration' })
   getCompanySettings() {

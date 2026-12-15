@@ -27,20 +27,21 @@ export default function DailyReportsPage() {
 
   const load = useCallback(async () => {
     try {
-      const qs = dateFilter ? `?date=${dateFilter}` : '';
-      const data = await apiFetch<any[]>(`/reports${qs}`);
+      const data = await apiFetch<any[]>('/reports');
       setReports(data);
-      writeCache(`reports_${dateFilter}`, data);
+      writeCache('reports_', data);
     } finally {
       setLoading(false);
     }
-  }, [dateFilter]);
+  }, []);
 
   useEffect(() => {
-    const cached = readCache<any[]>(`reports_${dateFilter}`);
-    if (cached) setReports(cached);
     load();
-  }, [load, dateFilter]);
+  }, [load]);
+
+  const filteredReports = dateFilter
+    ? reports.filter((r) => String(r.reportDate).slice(0, 10) === dateFilter)
+    : reports;
 
   useEffect(() => {
     if (!socket) return;
@@ -113,10 +114,10 @@ export default function DailyReportsPage() {
       <div className="space-y-4">
         {loading ? (
           Array.from({ length: 2 }).map((_, i) => <div key={i} className="skeleton h-32 w-full" />)
-        ) : reports.length === 0 ? (
+        ) : filteredReports.length === 0 ? (
           <div className="card p-8 text-center text-xs text-slate-400">No daily reports found.</div>
         ) : (
-          reports.map((r) => (
+          filteredReports.map((r) => (
             <div key={r.id} className="card p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>

@@ -26,6 +26,12 @@ import { EmployeesService } from './employees.service';
 export class EmployeesController {
   constructor(private readonly employeesService: EmployeesService) {}
 
+  @Get('employees/workspace')
+  @ApiOperation({ summary: 'Combined employees, departments, and schedules payload in 1 call' })
+  workspace(@CurrentUser() user: AuthUser) {
+    return this.employeesService.getWorkspace(user);
+  }
+
   @Get('employees')
   @ApiOperation({ summary: 'List employees scoped by caller role' })
   listEmployees(

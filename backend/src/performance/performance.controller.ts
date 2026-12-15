@@ -12,6 +12,17 @@ import { PerformanceService } from './performance.service';
 export class PerformanceController {
   constructor(private readonly performanceService: PerformanceService) {}
 
+  @Get('workspace')
+  @ApiOperation({ summary: 'Combined personal, team performance, and configurations in 1 call' })
+  async workspace(@CurrentUser() user: AuthUser, @Query('month') month?: string) {
+    const [me, team, configurations] = await Promise.all([
+      this.performanceService.getMyPerformance(user.id),
+      this.performanceService.getTeamPerformance(user, month),
+      this.performanceService.listConfigurations(),
+    ]);
+    return { me, team, configurations };
+  }
+
   @Get('me')
   @ApiOperation({ summary: 'Get personal daily, weekly, and monthly performance scores' })
   myPerformance(@CurrentUser() user: AuthUser) {

@@ -19,6 +19,12 @@ import { AttendanceService } from './attendance.service';
 export class AttendanceController {
   constructor(private readonly attendanceService: AttendanceService) {}
 
+  @Get('workspace')
+  @ApiOperation({ summary: 'Combined attendance, today, leaves, corrections, and departments in 1 call' })
+  workspace(@CurrentUser() user: AuthUser) {
+    return this.attendanceService.getWorkspace(user);
+  }
+
   @Get('today')
   @ApiOperation({ summary: 'Get current user attendance for today (IST) and office geofence' })
   getToday(@CurrentUser() user: AuthUser) {

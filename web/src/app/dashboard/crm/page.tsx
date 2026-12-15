@@ -45,21 +45,27 @@ export default function CrmPage() {
 
   const load = useCallback(async () => {
     try {
-      const qs = new URLSearchParams();
-      if (search) qs.set('search', search);
-      if (stageFilter) qs.set('status', stageFilter);
-      const [list, stats] = await Promise.all([
-        apiFetch<any[]>(`/crm/leads?${qs.toString()}`),
-        apiFetch('/crm/analytics'),
-      ]);
-      setLeads(list);
-      setAnalytics(stats);
-      if (!search && !stageFilter) writeCache('crm_leads', list);
-      writeCache('crm_analytics', stats);
+      const ws = await apiFetch<any>('/crm/workspace');
+      setLeads(ws.leads || []);
+      setAnalytics(ws.analytics);
+      writeCache('crm_leads', ws.leads || []);
+      writeCache('crm_analytics', ws.analytics);
     } catch (err: any) {
       setError(err.message);
     }
-  }, [search, stageFilter]);
+  }, []);
+
+  const filteredLeads = leads.filter((l) => {
+    if (stageFilter && l.status !== stageFilter) return false;
+    if (!search.trim()) return true;
+    const q = search.trim().toLowerCase();
+    return (
+      (l.customerName || '').toLowerCase().includes(q) ||
+      (l.companyName || '').toLowerCase().includes(q) ||
+      (l.leadCode || '').toLowerCase().includes(q) ||
+      (l.contactNumber || '').toLowerCase().includes(q)
+    );
+  });
 
   useEffect(() => {
     load();
@@ -164,7 +170,7 @@ export default function CrmPage() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-3 lg:col-span-2">
-          {leads.map((l) => (
+          {filteredLeads.map((l) => (
             <div key={l.id} onClick={() => openLead(l.id)} className={`card cursor-pointer p-4 transition hover:border-blue-500 ${selected?.id === l.id ? 'ring-2 ring-blue-600' : ''}`}>
               <div className="flex items-start justify-between gap-3">
                 <div>

@@ -7,6 +7,7 @@ import { clearAllCache } from './cache';
 import { WS_BASE_URL } from './format';
 
 const USER_CACHE_KEY = 'task_ai7_user_profile';
+const USER_TS_KEY = 'task_ai7_user_verified_at';
 
 export interface CurrentUserData {
   id: string;
@@ -43,10 +44,25 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 function saveCachedUser(u: CurrentUserData | null) {
   if (typeof window === 'undefined') return;
   try {
-    if (u) localStorage.setItem(USER_CACHE_KEY, JSON.stringify(u));
-    else localStorage.removeItem(USER_CACHE_KEY);
+    if (u) {
+      localStorage.setItem(USER_CACHE_KEY, JSON.stringify(u));
+      localStorage.setItem(USER_TS_KEY, String(Date.now()));
+    } else {
+      localStorage.removeItem(USER_CACHE_KEY);
+      localStorage.removeItem(USER_TS_KEY);
+    }
   } catch {
     // ignore
+  }
+}
+
+function isUserCacheFresh(maxAgeMs = 120_000): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const raw = localStorage.getItem(USER_TS_KEY);
+    return raw ? Date.now() - Number(raw) < maxAgeMs : false;
+  } catch {
+    return false;
   }
 }
 
@@ -90,11 +106,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const refreshUser = useCallback(async () => {
+  const refreshUser = useCallback(async (force = false) => {
     const token = getAccessToken();
     if (!token) {
       saveCachedUser(null);
       setUser(null);
+      setLoading(false);
+      return;
+    }
+    if (!force && readCachedUser() && isUserCacheFresh()) {
       setLoading(false);
       return;
     }

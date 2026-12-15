@@ -31,13 +31,13 @@ export default function TasksPage() {
 
   const load = useCallback(async () => {
     try {
-      const qs = statusFilter ? `?status=${statusFilter}` : '';
-      const taskReq = apiFetch<any[]>(`/tasks${qs}`);
-      const empReq = canCreate ? apiFetch<any[]>('/employees') : Promise.resolve([]);
+      const taskReq = apiFetch<any[]>('/tasks');
+      const empReq =
+        canCreate && employees.length === 0 ? apiFetch<any[]>('/employees') : Promise.resolve(employees);
       const [taskList, empList] = await Promise.all([taskReq, empReq]);
       setTasks(taskList);
-      writeCache(`tasks_${statusFilter}`, taskList);
-      if (canCreate) {
+      writeCache('tasks_', taskList);
+      if (canCreate && empList.length > 0) {
         setEmployees(empList);
         writeCache('employees_list', empList);
       }
@@ -46,13 +46,13 @@ export default function TasksPage() {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, canCreate]);
+  }, [canCreate]);
 
   useEffect(() => {
-    const cached = readCache<any[]>(`tasks_${statusFilter}`);
-    if (cached) setTasks(cached);
     load();
-  }, [load, statusFilter]);
+  }, [load]);
+
+  const filteredTasks = statusFilter ? tasks.filter((t) => t.status === statusFilter) : tasks;
 
   useEffect(() => {
     if (!socket) return;
@@ -174,10 +174,10 @@ export default function TasksPage() {
         <div className="space-y-3 lg:col-span-2">
           {loading ? (
             Array.from({ length: 3 }).map((_, i) => <div key={i} className="skeleton h-28 w-full" />)
-          ) : tasks.length === 0 ? (
+          ) : filteredTasks.length === 0 ? (
             <div className="card p-8 text-center text-xs text-slate-400">No tasks found for this filter.</div>
           ) : (
-            tasks.map((t) => (
+            filteredTasks.map((t) => (
               <div
                 key={t.id}
                 onClick={() => openDetails(t.id)}

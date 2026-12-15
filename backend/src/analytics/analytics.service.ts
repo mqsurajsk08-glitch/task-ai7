@@ -32,108 +32,100 @@ export class AnalyticsService {
     }
     const todayIst = getIstDateOnly();
     const keys = getIstPeriodKeys();
-
-    // Scope filter for TEAM_MANAGER vs SUPER_ADMIN/HR_ADMIN
-    const employeeWhere: any = { isActive: true, deletedAt: null };
-    const taskWhere: any = { deletedAt: null };
-    const leadWhere: any = { deletedAt: null };
-
-    if (actor.roleCode === RoleCode.TEAM_MANAGER) {
-      employeeWhere.OR = [
-        { id: actor.id },
-        { profile: { managerId: actor.id } },
-        { profile: { team: { managerId: actor.id } } },
-      ];
-      taskWhere.OR = [
-        { createdById: actor.id },
-        { assignments: { some: { userId: actor.id } } },
-        { assignments: { some: { user: { profile: { managerId: actor.id } } } } },
-      ];
-      leadWhere.assignments = {
-        some: { OR: [{ userId: actor.id }, { user: { profile: { managerId: actor.id } } }] },
-      };
-    } else if (actor.roleCode === RoleCode.EMPLOYEE) {
-      employeeWhere.id = actor.id;
-      taskWhere.assignments = { some: { userId: actor.id } };
-      leadWhere.assignments = { some: { userId: actor.id } };
-    }
-
-    const [users, recentAttendance, tasks, leads, monthlyScores, recentReports, unreadNotificationsCount] =
-      await Promise.all([
-        this.prisma.user.findMany({
-          where: employeeWhere,
-          select: {
-            id: true,
-            email: true,
-            profile: { select: { employmentType: true, firstName: true, lastName: true, employeeCode: true } },
-          },
-        }),
-        this.prisma.attendance.findMany({
-          where: {
-            attendanceDate: { gte: new Date(todayIst.getTime() - 6 * 86400000), lte: todayIst },
-            user: employeeWhere,
-          },
-          select: {
-            userId: true,
-            attendanceDate: true,
-            status: true,
-            totalWorkMinutes: true,
-            checkInAt: true,
-            checkOutAt: true,
-            currentBreakStart: true,
-          },
-        }),
-        this.prisma.task.findMany({
-          where: taskWhere,
-          select: { status: true },
-        }),
-        this.prisma.lead.findMany({
-          where: leadWhere,
-          select: { status: true, estimatedDealValue: true },
-        }),
-        this.prisma.performanceScore.findMany({
-          where: {
-            periodType: 'MONTHLY',
-            periodKey: keys.monthly,
-            user: employeeWhere,
-          },
-          select: {
-            userId: true,
-            totalScore: true,
-            taskCompletionRate: true,
-            attendancePercentage: true,
-            user: {
-              select: {
-                id: true,
-                email: true,
-                profile: { select: { firstName: true, lastName: true, employeeCode: true } },
-              },
-            },
-          },
-          orderBy: { totalScore: 'desc' },
-          take: 15,
-        }),
-        this.prisma.dailyReport.findMany({
-          where: {
-            deletedAt: null,
-            reportDate: { gte: new Date(todayIst.getTime() - 6 * 86400000), lte: todayIst },
-            user: employeeWhere,
-          },
-          select: { reportDate: true, status: true },
-        }),
-        this.prisma.notification.count({
-          where: { userId: actor.id, isRead: false },
-        }),
-      ]);
-
+    const weekStart = new Date(todayIst.getTime() - 6 * 86400000);
     const todayStr = todayIst.toISOString().slice(0, 10);
+
+    // Execute in 1 single PostgreSQL roundtrip for sub-second cross-region performance
+    const isManager = actor.roleCode === RoleCode.TEAM_MANAGER;
+    const isEmployee = actor.roleCode === RoleCode.EMPLOYEE;
+
+    const rawRows = await this.prisma.$queryRaw<Array<{ payload: any }>>`
+      WITH scoped_users AS (
+        SELECT u.id, u.email, ep."employmentType", ep."firstName", ep."lastName", ep."employeeCode"
+        FROM "users" u
+        LEFT JOIN "employee_profiles" ep ON ep."userId" = u.id
+        LEFT JOIN "teams" tm ON tm.id = ep."teamId"
+        WHERE u."isActive" = true AND u."deletedAt" IS NULL
+          AND (
+            ${!isManager && !isEmployee}::boolean
+            OR (${isEmployee}::boolean AND u.id = ${actor.id})
+            OR (${isManager}::boolean AND (u.id = ${actor.id} OR ep."managerId" = ${actor.id} OR tm."managerId" = ${actor.id}))
+          )
+      ),
+      att_7d AS (
+        SELECT a."userId", a."attendanceDate", a.status::text AS status, a."totalWorkMinutes",
+               a."checkInAt", a."checkOutAt", a."currentBreakStart"
+        FROM "attendance" a
+        INNER JOIN scoped_users su ON su.id = a."userId"
+        WHERE a."attendanceDate" >= ${weekStart}::date AND a."attendanceDate" <= ${todayIst}::date
+      ),
+      scoped_tasks AS (
+        SELECT DISTINCT t.id, t.status::text AS status
+        FROM "tasks" t
+        LEFT JOIN "task_assignments" ta ON ta."taskId" = t.id
+        LEFT JOIN scoped_users su ON su.id = ta."userId"
+        WHERE t."deletedAt" IS NULL
+          AND (
+            ${!isManager && !isEmployee}::boolean
+            OR (${isEmployee}::boolean AND ta."userId" = ${actor.id})
+            OR (${isManager}::boolean AND (t."createdById" = ${actor.id} OR su.id IS NOT NULL))
+          )
+      ),
+      scoped_leads AS (
+        SELECT DISTINCT l.id, l.status::text AS status, l."estimatedDealValue"
+        FROM "leads" l
+        LEFT JOIN "lead_assignments" la ON la."leadId" = l.id
+        LEFT JOIN scoped_users su ON su.id = la."userId"
+        WHERE l."deletedAt" IS NULL
+          AND (
+            ${!isManager && !isEmployee}::boolean
+            OR (${isEmployee}::boolean AND la."userId" = ${actor.id})
+            OR (${isManager}::boolean AND su.id IS NOT NULL)
+          )
+      ),
+      perf_scores AS (
+        SELECT ps."userId", ps."totalScore", ps."taskCompletionRate", ps."attendancePercentage",
+               su.email, su."firstName", su."lastName", su."employeeCode"
+        FROM "performance_scores" ps
+        INNER JOIN scoped_users su ON su.id = ps."userId"
+        WHERE ps."periodType" = 'MONTHLY' AND ps."periodKey" = ${keys.monthly}
+        ORDER BY ps."totalScore" DESC
+        LIMIT 15
+      ),
+      reports_7d AS (
+        SELECT r."reportDate", r.status::text AS status
+        FROM "daily_reports" r
+        INNER JOIN scoped_users su ON su.id = r."userId"
+        WHERE r."deletedAt" IS NULL
+          AND r."reportDate" >= ${weekStart}::date AND r."reportDate" <= ${todayIst}::date
+      )
+      SELECT json_build_object(
+        'users', COALESCE((SELECT json_agg(su) FROM scoped_users su), '[]'::json),
+        'att', COALESCE((SELECT json_agg(a) FROM att_7d a), '[]'::json),
+        'tasks', COALESCE((SELECT json_agg(t) FROM scoped_tasks t), '[]'::json),
+        'leads', COALESCE((SELECT json_agg(l) FROM scoped_leads l), '[]'::json),
+        'scores', COALESCE((SELECT json_agg(p) FROM perf_scores p), '[]'::json),
+        'reports', COALESCE((SELECT json_agg(r) FROM reports_7d r), '[]'::json),
+        'unread', (SELECT count(*)::int FROM "notifications" n WHERE n."userId" = ${actor.id} AND n."isRead" = false)
+      ) AS payload
+    `;
+
+    const payload = rawRows[0]?.payload || {};
+    const users: any[] = payload.users || [];
+    const recentAttendance: any[] = payload.att || [];
+    const tasks: any[] = payload.tasks || [];
+    const leads: any[] = payload.leads || [];
+    const monthlyScores: any[] = payload.scores || [];
+    const recentReports: any[] = payload.reports || [];
+    const unreadNotificationsCount: number = payload.unread || 0;
+
     const todayAttendance = recentAttendance.filter(
-      (a) => a.attendanceDate.toISOString().slice(0, 10) === todayStr,
+      (a) => String(a.attendanceDate).slice(0, 10) === todayStr,
     );
     const myTodayAttendance = todayAttendance.find((a) => a.userId === actor.id) || null;
 
-    const totalEmployees = users.filter((u) => u.profile?.employmentType !== EmploymentType.INTERN).length;
-    const totalInterns = users.filter((u) => u.profile?.employmentType === EmploymentType.INTERN).length;
+    const totalEmployees = users.filter((u) => u.employmentType !== EmploymentType.INTERN).length;
+    const totalInterns = users.filter((u) => u.employmentType === EmploymentType.INTERN).length;
 
     const presentEmployees = todayAttendance.filter(
       (a) =>
@@ -161,16 +153,15 @@ export class AnalyticsService {
 
     const teamPerformance =
       monthlyScores.length > 0
-        ? Number((monthlyScores.reduce((s, m) => s + m.totalScore, 0) / monthlyScores.length).toFixed(1))
+        ? Number((monthlyScores.reduce((s, m) => s + Number(m.totalScore || 0), 0) / monthlyScores.length).toFixed(1))
         : 0;
 
-    // 7-day attendance and productivity trend
     const attendanceTrends: Array<{ date: string; present: number; late: number; absent: number }> = [];
     const monthlyProductivity: Array<{ date: string; workHours: number; reportsSubmitted: number }> = [];
     for (let i = 6; i >= 0; i--) {
       const d = new Date(todayIst.getTime() - i * 86400000);
       const dateStr = d.toISOString().slice(0, 10);
-      const dayAtt = recentAttendance.filter((a) => a.attendanceDate.toISOString().slice(0, 10) === dateStr);
+      const dayAtt = recentAttendance.filter((a) => String(a.attendanceDate).slice(0, 10) === dateStr);
       const present = dayAtt.filter((a) => a.status === AttendanceStatus.PRESENT || a.status === AttendanceStatus.HALF_DAY).length;
       const late = dayAtt.filter((a) => a.status === AttendanceStatus.LATE).length;
       attendanceTrends.push({
@@ -182,11 +173,11 @@ export class AnalyticsService {
 
       const dayReports = recentReports.filter(
         (r) =>
-          r.reportDate.toISOString().slice(0, 10) === dateStr &&
+          String(r.reportDate).slice(0, 10) === dateStr &&
           (r.status === ReportStatus.SUBMITTED || r.status === ReportStatus.APPROVED),
       ).length;
       const workHours = Number(
-        (dayAtt.reduce((s, a) => s + a.totalWorkMinutes, 0) / 60).toFixed(1),
+        (dayAtt.reduce((s, a) => s + Number(a.totalWorkMinutes || 0), 0) / 60).toFixed(1),
       );
       monthlyProductivity.push({ date: dateStr, workHours, reportsSubmitted: dayReports });
     }
@@ -201,17 +192,17 @@ export class AnalyticsService {
       return {
         stage,
         count: subset.length,
-        value: subset.reduce((s, l) => s + (l.estimatedDealValue || 0), 0),
+        value: subset.reduce((s, l) => s + Number(l.estimatedDealValue || 0), 0),
       };
     });
 
     const employeePerformance = monthlyScores.slice(0, 10).map((s) => ({
       userId: s.userId,
-      name: s.user.profile ? `${s.user.profile.firstName} ${s.user.profile.lastName}` : s.user.email,
-      employeeCode: s.user.profile?.employeeCode || '',
-      score: s.totalScore,
-      taskCompletionRate: s.taskCompletionRate,
-      attendancePercentage: s.attendancePercentage,
+      name: s.firstName ? `${s.firstName} ${s.lastName}` : s.email,
+      employeeCode: s.employeeCode || '',
+      score: Number(s.totalScore || 0),
+      taskCompletionRate: Number(s.taskCompletionRate || 0),
+      attendancePercentage: Number(s.attendancePercentage || 0),
     }));
 
     const result = {

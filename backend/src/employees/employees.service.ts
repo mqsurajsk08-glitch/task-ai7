@@ -24,6 +24,15 @@ export class EmployeesService {
     private readonly realtime: RealtimeGateway,
   ) {}
 
+  async getWorkspace(actor: AuthUser) {
+    const [employees, departments, schedules] = await Promise.all([
+      this.listEmployees(actor, { includeInactive: true }),
+      this.listDepartments(),
+      this.prisma.workSchedule.findMany({ orderBy: { createdAt: 'asc' } }),
+    ]);
+    return { employees, departments, schedules };
+  }
+
   async listEmployees(actor: AuthUser, filters: { departmentId?: string; roleCode?: RoleCode; search?: string; includeInactive?: boolean }) {
     const where: any = { deletedAt: null };
     if (!filters.includeInactive) {

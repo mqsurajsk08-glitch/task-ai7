@@ -1,14 +1,14 @@
 const MEMORY_CACHE = new Map<string, { data: any; ts: number }>();
-const PREFIX = 'task_ai7_cache_';
+const PREFIX = 'task_ai7_c2_';
 
-export function readCache<T>(key: string, maxAgeMs = 300_000): T | null {
+export function readCache<T>(key: string, maxAgeMs = 600_000): T | null {
   const mem = MEMORY_CACHE.get(key);
   if (mem && Date.now() - mem.ts < maxAgeMs) {
     return mem.data as T;
   }
   if (typeof window === 'undefined') return null;
   try {
-    const raw = sessionStorage.getItem(PREFIX + key);
+    const raw = localStorage.getItem(PREFIX + key);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (Date.now() - parsed.ts < maxAgeMs) {
@@ -26,7 +26,7 @@ export function writeCache<T>(key: string, data: T): void {
   MEMORY_CACHE.set(key, entry);
   if (typeof window === 'undefined') return;
   try {
-    sessionStorage.setItem(PREFIX + key, JSON.stringify(entry));
+    localStorage.setItem(PREFIX + key, JSON.stringify(entry));
   } catch {
     // ignore quota errors
   }
@@ -36,9 +36,9 @@ export function clearAllCache(): void {
   MEMORY_CACHE.clear();
   if (typeof window === 'undefined') return;
   try {
-    for (let i = sessionStorage.length - 1; i >= 0; i--) {
-      const k = sessionStorage.key(i);
-      if (k && k.startsWith(PREFIX)) sessionStorage.removeItem(k);
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(PREFIX)) localStorage.removeItem(k);
     }
   } catch {
     // ignore

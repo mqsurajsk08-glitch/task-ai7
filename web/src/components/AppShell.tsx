@@ -56,17 +56,19 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!user) return;
-    // Slight delay so primary page data gets priority first on cold start
-    const timer = setTimeout(() => {
-      apiFetch<any[]>('/notifications?unreadOnly=true')
-        .then((list) => {
-          setUnreadCount(list.length);
-          writeCache('unread_count', list.length);
-        })
-        .catch(() => {});
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [user]);
+    // Prefetch primary navigation routes in background for 0ms transitions
+    const routesToPrefetch = [
+      '/dashboard',
+      '/dashboard/tasks',
+      '/dashboard/attendance',
+      '/dashboard/crm',
+      '/dashboard/reports',
+      '/dashboard/ai',
+    ];
+    routesToPrefetch.forEach((r) => router.prefetch(r));
+    const cachedUnread = readCache<number>('unread_count');
+    if (cachedUnread !== null) setUnreadCount(cachedUnread);
+  }, [user, router]);
 
   useEffect(() => {
     if (!socket) return;

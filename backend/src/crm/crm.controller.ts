@@ -11,6 +11,16 @@ import { CrmService } from './crm.service';
 export class CrmController {
   constructor(private readonly crmService: CrmService) {}
 
+  @Get('workspace')
+  @ApiOperation({ summary: 'Combined CRM leads and pipeline analytics in 1 call' })
+  async workspace(@CurrentUser() user: AuthUser) {
+    const [leads, analytics] = await Promise.all([
+      this.crmService.listLeads(user, {}),
+      this.crmService.getAnalytics(user),
+    ]);
+    return { leads, analytics };
+  }
+
   @Get('leads')
   @ApiOperation({ summary: 'List sales leads scoped by role' })
   listLeads(

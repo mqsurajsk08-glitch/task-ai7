@@ -23,17 +23,13 @@ export default function PerformancePage() {
 
   const load = useCallback(async () => {
     try {
-      const [me, team, cfgs] = await Promise.all([
-        apiFetch('/performance/me'),
-        apiFetch('/performance/team'),
-        apiFetch('/performance/configurations'),
-      ]);
-      setMyPerf(me);
-      setTeamPerf(team);
-      setConfigs(cfgs);
-      writeCache('perf_me', me);
-      writeCache('perf_team', team);
-      writeCache('perf_configs', cfgs);
+      const ws = await apiFetch<any>('/performance/workspace');
+      setMyPerf(ws.me);
+      setTeamPerf(ws.team);
+      setConfigs(ws.configurations || []);
+      writeCache('perf_me', ws.me);
+      writeCache('perf_team', ws.team);
+      writeCache('perf_configs', ws.configurations || []);
     } catch (err: any) {
       setError(err.message);
     }

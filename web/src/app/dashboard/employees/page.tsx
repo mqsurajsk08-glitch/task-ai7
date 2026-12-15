@@ -35,24 +35,29 @@ export default function EmployeesPage() {
 
   const load = useCallback(async () => {
     try {
-      const qs = new URLSearchParams({ includeInactive: 'true' });
-      if (search) qs.set('search', search);
-      if (deptFilter) qs.set('departmentId', deptFilter);
-      const [emps, depts, scheds] = await Promise.all([
-        apiFetch<any[]>(`/employees?${qs.toString()}`),
-        apiFetch<any[]>('/departments'),
-        apiFetch<any[]>('/settings/schedules'),
-      ]);
-      setEmployees(emps);
-      setDepartments(depts);
-      setSchedules(scheds);
-      if (!search && !deptFilter) writeCache('employees_all', emps);
-      writeCache('departments_list', depts);
-      writeCache('schedules_list', scheds);
+      const ws = await apiFetch<any>('/employees/workspace');
+      setEmployees(ws.employees || []);
+      setDepartments(ws.departments || []);
+      setSchedules(ws.schedules || []);
+      writeCache('employees_all', ws.employees || []);
+      writeCache('departments_list', ws.departments || []);
+      writeCache('schedules_list', ws.schedules || []);
     } catch (err: any) {
       setError(err.message);
     }
-  }, [search, deptFilter]);
+  }, []);
+
+  const filteredEmployees = employees.filter((emp) => {
+    if (deptFilter && emp.profile?.departmentId !== deptFilter) return false;
+    if (!search.trim()) return true;
+    const q = search.trim().toLowerCase();
+    const full = `${emp.profile?.firstName || ''} ${emp.profile?.lastName || ''}`.toLowerCase();
+    return (
+      full.includes(q) ||
+      emp.email.toLowerCase().includes(q) ||
+      (emp.profile?.employeeCode || '').toLowerCase().includes(q)
+    );
+  });
 
   useEffect(() => {
     load();
@@ -179,7 +184,7 @@ export default function EmployeesPage() {
 
       {/* Mobile Card View */}
       <div className="space-y-3 md:hidden">
-        {employees.map((emp) => {
+        {filteredEmployees.map((emp) => {
           const p = emp.profile;
           const name = p ? `${p.firstName} ${p.lastName}` : emp.email;
           return (
@@ -245,7 +250,7 @@ export default function EmployeesPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-            {employees.map((emp) => {
+            {filteredEmployees.map((emp) => {
               const p = emp.profile;
               const name = p ? `${p.firstName} ${p.lastName}` : emp.email;
               const mgr = p?.manager?.profile

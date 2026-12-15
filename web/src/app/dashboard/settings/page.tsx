@@ -17,9 +17,9 @@ export default function SettingsPage() {
   const [statusMsg, setStatusMsg] = useState('');
 
   const load = useCallback(async () => {
-    const [c, h] = await Promise.all([apiFetch('/settings/company'), apiFetch('/settings/holidays')]);
-    setCompany(c);
-    setHolidays(h);
+    const ws = await apiFetch<any>('/settings/workspace');
+    setCompany(ws.company);
+    setHolidays(ws.holidays || []);
   }, []);
 
   useEffect(() => {

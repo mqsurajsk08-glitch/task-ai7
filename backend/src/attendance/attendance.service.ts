@@ -33,6 +33,17 @@ export class AttendanceService {
     private readonly realtime: RealtimeGateway,
   ) {}
 
+  async getWorkspace(actor: AuthUser) {
+    const [today, records, leaves, corrections, departments] = await Promise.all([
+      this.getToday(actor.id),
+      this.listAttendance(actor, {}),
+      this.listLeaveRequests(actor),
+      this.listCorrectionRequests(actor),
+      this.prisma.department.findMany({ where: { deletedAt: null }, orderBy: { name: 'asc' } }),
+    ]);
+    return { today, records, leaves, corrections, departments };
+  }
+
   async getToday(userId: string) {
     const today = getIstDateOnly();
     const record = await this.prisma.attendance.findUnique({
