@@ -50,7 +50,7 @@ export default function OverviewDashboardPage() {
     try {
       setError('');
       if (showSpinner) setRefreshing(true);
-      const res = await apiFetch('/analytics/overview');
+      const res = await apiFetch(showSpinner ? '/analytics/overview?refresh=1' : '/analytics/overview');
       setData(res);
       writeCache('overview', res);
       if (typeof res.unreadNotificationsCount === 'number') {

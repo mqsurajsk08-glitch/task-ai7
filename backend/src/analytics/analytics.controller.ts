@@ -1,4 +1,4 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser } from '../common/decorators/current-user.decorator';
 import { AnalyticsService } from './analytics.service';
@@ -11,8 +11,8 @@ export class AnalyticsController {
 
   @Get('overview')
   @ApiOperation({ summary: 'Get real-time dashboard overview KPIs and chart data calculated from PostgreSQL' })
-  getOverview(@CurrentUser() user: AuthUser) {
-    return this.analyticsService.getOverview(user);
+  getOverview(@CurrentUser() user: AuthUser, @Query('refresh') refresh?: string) {
+    return this.analyticsService.getOverview(user, refresh === '1' || refresh === 'true');
   }
 
   @Get('mobile-home')

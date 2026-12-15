@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Plus, Search, Shield, UserCheck, UserX } from 'lucide-react';
+import { Plus, Shield, UserCheck, UserX } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { readCache, writeCache } from '@/lib/cache';
 import { formatIstDate } from '@/lib/format';
@@ -156,13 +156,13 @@ export default function EmployeesPage() {
       {error && <div className="rounded-xl bg-red-50 p-3 text-xs text-red-700">{error}</div>}
 
       <div className="card flex flex-wrap items-center gap-3 p-4">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+        <div className="flex-1 min-w-[200px]">
           <input
+            type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by name, code, or email..."
-            className="input-field pl-10"
+            className="input-field"
           />
         </div>
         <select

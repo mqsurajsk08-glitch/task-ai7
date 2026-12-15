@@ -13,7 +13,7 @@ export async function getNestServerlessHandler() {
 
   if (process.env.DATABASE_URL && !process.env.DATABASE_URL.includes('connection_limit=')) {
     const sep = process.env.DATABASE_URL.includes('?') ? '&' : '?';
-    process.env.DATABASE_URL = `${process.env.DATABASE_URL}${sep}connection_limit=3&pool_timeout=15`;
+    process.env.DATABASE_URL = `${process.env.DATABASE_URL}${sep}connection_limit=8&pool_timeout=15`;
   }
 
   const expressApp = express();

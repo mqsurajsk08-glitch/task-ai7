@@ -18,9 +18,18 @@ import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export class AnalyticsService {
+  private overviewCache = new Map<string, { data: any; expiresAt: number }>();
+
   constructor(private readonly prisma: PrismaService) {}
 
-  async getOverview(actor: AuthUser) {
+  async getOverview(actor: AuthUser, forceRefresh = false) {
+    const cacheKey = `${actor.roleCode}:${actor.id}`;
+    if (!forceRefresh) {
+      const cached = this.overviewCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        return cached.data;
+      }
+    }
     const todayIst = getIstDateOnly();
     const keys = getIstPeriodKeys();
 
@@ -205,7 +214,7 @@ export class AnalyticsService {
       attendancePercentage: s.attendancePercentage,
     }));
 
-    return {
+    const result = {
       dateIst: formatIstDateString(),
       generatedAtIst: formatIstDisplay(),
       unreadNotificationsCount,
@@ -234,6 +243,8 @@ export class AnalyticsService {
         monthlyProductivity,
       },
     };
+    this.overviewCache.set(cacheKey, { data: result, expiresAt: Date.now() + 30_000 });
+    return result;
   }
 
   async getMobileHome(actor: AuthUser) {

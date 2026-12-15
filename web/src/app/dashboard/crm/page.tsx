@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { PhoneCall, Plus, Search } from 'lucide-react';
+import { PhoneCall, Plus } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { readCache, writeCache } from '@/lib/cache';
 import { formatCurrencyInr, formatIstDate } from '@/lib/format';
@@ -153,9 +153,8 @@ export default function CrmPage() {
       )}
 
       <div className="card flex flex-wrap gap-3 p-4">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <input className="input-field pl-9" placeholder="Search leads by name, company, code, phone..." value={search} onChange={(e) => setSearch(e.target.value)} />
+        <div className="flex-1 min-w-[200px]">
+          <input type="search" className="input-field" placeholder="Search leads by name, company, code, phone..." value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         <select className="input-field w-auto" value={stageFilter} onChange={(e) => setStageFilter(e.target.value)}>
           <option value="">All Pipeline Stages</option>

@@ -280,12 +280,23 @@ export class PerformanceService {
       },
     });
 
+    const userIds = users.map((u) => u.id);
+    const [existingScores, existingReviews] = await Promise.all([
+      this.prisma.performanceScore.findMany({
+        where: { userId: { in: userIds }, periodType: 'MONTHLY', periodKey },
+      }),
+      this.prisma.performanceReview.findMany({
+        where: { userId: { in: userIds }, periodKey },
+      }),
+    ]);
+
+    const scoreMap = new Map(existingScores.map((s) => [s.userId, s]));
+    const reviewMap = new Map(existingReviews.map((r) => [r.userId, r]));
+
     const results = await Promise.all(
       users.map(async (u) => {
-        const score = await this.calculateUserScore(u.id, 'MONTHLY', periodKey);
-        const review = await this.prisma.performanceReview.findUnique({
-          where: { userId_periodKey: { userId: u.id, periodKey } },
-        });
+        const score = scoreMap.get(u.id) ?? (await this.calculateUserScore(u.id, 'MONTHLY', periodKey));
+        const review = reviewMap.get(u.id) || null;
         return {
           user: {
             id: u.id,
