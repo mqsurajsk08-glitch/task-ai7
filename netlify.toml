@@ -1,6 +1,6 @@
 [build]
   base = "web"
-  command = "npm --prefix ../backend install --include=dev --no-audit --no-fund && npx --prefix ../backend prisma generate --schema=../backend/prisma/schema.prisma && npm --prefix ../backend run build && npm run build"
+  command = "npm --prefix ../backend install --omit=dev --no-audit --no-fund && npm --prefix ../backend install --no-save typescript @nestjs/cli @types/node @types/express prisma --no-audit --no-fund && npx --prefix ../backend prisma generate --schema=../backend/prisma/schema.prisma && npm --prefix ../backend run build && npm run build"
   publish = ".next"
 
 [functions]
