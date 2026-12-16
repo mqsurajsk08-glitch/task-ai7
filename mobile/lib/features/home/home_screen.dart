@@ -46,6 +46,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final att = _home?['attendance'] ?? {};
     final tasks = _home?['tasksSummary'] ?? {};
     final reportReminder = _home?['dailyReportReminder'] ?? {};
+    final dailyQuote = _home?['dailyQuote'] as Map<String, dynamic>?;
     final followUps = (_home?['upcomingFollowUps'] as List?) ?? [];
     final unread = _home?['unreadNotificationsCount'] ?? 0;
 
@@ -84,6 +85,43 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
+
+                  if (dailyQuote != null) ...[
+                    Card(
+                      color: Colors.blue.shade50,
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(Icons.auto_awesome, size: 16, color: TaskTheme.accentBlue),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    'Daily Inspiration • ${dailyQuote['departmentName'] ?? 'AI7'}',
+                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: TaskTheme.accentBlue),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              '“${dailyQuote['line1'] ?? ''}',
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: TaskTheme.deepNavy),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${dailyQuote['line2'] ?? ''}”',
+                              style: TextStyle(fontSize: 13, color: Colors.grey.shade800),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
 
                   // Attendance & Task Summary Row
                   Row(

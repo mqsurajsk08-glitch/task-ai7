@@ -37,7 +37,7 @@ export default function AuditLogsPage() {
         </div>
         <input
           placeholder="Filter by action (e.g. LOGIN, TASK, AI)..."
-          className="input-field w-64"
+          className="input-field w-full sm:w-64"
           value={actionFilter}
           onChange={(e) => setActionFilter(e.target.value)}
         />
@@ -45,7 +45,29 @@ export default function AuditLogsPage() {
 
       {error && <div className="rounded-lg bg-red-50 p-3 text-xs text-red-700">{error}</div>}
 
-      <div className="card overflow-x-auto">
+      {/* Mobile Audit Cards */}
+      <div className="space-y-3 md:hidden">
+        {logs.map((l) => (
+          <div key={l.id} className="card space-y-1.5 p-3.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono font-bold text-blue-600">{l.action}</span>
+              <span className="text-[11px] text-slate-400">{formatIstDateTime(l.createdAt)}</span>
+            </div>
+            <div className="text-slate-700 dark:text-slate-200">
+              {l.actorEmail || 'System'} • <span className="font-semibold">{l.actorRole || '—'}</span>
+            </div>
+            <div className="text-[11px] text-slate-500">Entity: {l.entityType}</div>
+            {l.metadata && (
+              <div className="truncate rounded bg-slate-50 p-1.5 font-mono text-[10px] text-slate-500 dark:bg-navy-800">
+                {JSON.stringify(l.metadata)}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop Audit Table */}
+      <div className="card hidden overflow-x-auto md:block">
         <table className="w-full text-left text-xs">
           <thead className="border-b border-slate-200 bg-slate-50 uppercase text-slate-500 dark:border-slate-800 dark:bg-navy-800">
             <tr>

@@ -145,7 +145,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 href={item.href}
                 prefetch={true}
                 onClick={() => setSidebarOpen(false)}
-                className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
+                className={`flex min-h-[44px] items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
                   active
                     ? 'bg-blue-600 text-white shadow-sm'
                     : 'text-slate-300 hover:bg-white/10 hover:text-white'
@@ -239,7 +239,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Mobile Bottom Navigation Bar */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-slate-200 bg-white/95 px-2 py-1.5 backdrop-blur-md lg:hidden dark:border-slate-800 dark:bg-navy-900/95">
+      <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-slate-200 bg-white/95 px-2 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden dark:border-slate-800 dark:bg-navy-900/95">
         {[
           { href: '/dashboard', label: 'Home', icon: LayoutDashboard },
           { href: '/dashboard/tasks', label: 'Tasks', icon: CheckSquare },
@@ -252,8 +252,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <Link
               key={tab.href}
               href={tab.href}
-              className={`flex flex-1 flex-col items-center gap-0.5 rounded-xl py-1 text-[11px] font-medium transition ${
-                active ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'
+              className={`flex min-h-[44px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[11px] font-medium whitespace-nowrap transition ${
+                active ? 'bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'
               }`}
             >
               <Icon className="h-5 w-5" />
@@ -262,11 +262,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           );
         })}
         <button
+          type="button"
           onClick={() => setSidebarOpen(true)}
-          className="flex flex-1 flex-col items-center gap-0.5 rounded-xl py-1 text-[11px] font-medium text-slate-500 dark:text-slate-400"
+          className="flex min-h-[44px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[11px] font-medium whitespace-nowrap text-slate-500 dark:text-slate-400"
         >
           <Menu className="h-5 w-5" />
-          <span>More</span>
+          <span>Menu</span>
         </button>
       </nav>
     </div>

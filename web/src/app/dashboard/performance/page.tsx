@@ -66,7 +66,7 @@ export default function PerformancePage() {
       {error && <div className="rounded-lg bg-red-50 p-3 text-xs text-red-700">{error}</div>}
 
       {myPerf && (
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
           <div className="card p-4">
             <span className="text-xs text-slate-500">My Daily Score</span>
             <p className="mt-1 text-2xl font-bold text-navy-900 dark:text-white">{myPerf.daily.totalScore}</p>
@@ -91,8 +91,8 @@ export default function PerformancePage() {
       )}
 
       {teamPerf && (
-        <div className="card overflow-x-auto">
-          <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+        <div className="card overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3.5 sm:px-5 sm:py-4 dark:border-slate-800">
             <div className="flex items-center gap-2">
               <Award className="h-4 w-4 text-blue-600" />
               <h3 className="text-sm font-bold">Performance Leaderboard ({teamPerf.periodKey})</h3>
@@ -101,7 +101,42 @@ export default function PerformancePage() {
               Avg Score: {teamPerf.averageCompanyOrTeamScore}/100
             </span>
           </div>
-          <table className="w-full text-left text-sm">
+          {/* Mobile Leaderboard Cards */}
+          <div className="divide-y divide-slate-200 md:hidden dark:divide-slate-800">
+            {teamPerf.employees.map((row: any) => (
+              <div key={row.user.id} className="space-y-2.5 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-bold">
+                      {row.user.profile ? `${row.user.profile.firstName} ${row.user.profile.lastName}` : row.user.email}
+                    </div>
+                    <div className="text-xs text-slate-500">{row.user.profile?.designation}</div>
+                  </div>
+                  <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                    {row.score.totalScore}/100
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-2.5 text-[11px] dark:bg-navy-800/70">
+                  <div>Tasks: <b>{row.score.taskCompletionScore}</b></div>
+                  <div>Attendance: <b>{row.score.attendanceScore}</b></div>
+                  <div>Reports: <b>{row.score.dailyReportingScore}</b></div>
+                  <div>Manager: <b>{row.score.managerEvaluationScore}</b></div>
+                </div>
+                {canEvaluate && row.user.id !== user?.id && (
+                  <button
+                    type="button"
+                    onClick={() => setReviewTarget(row)}
+                    className="btn-secondary min-h-[38px] w-full text-xs font-semibold text-blue-600"
+                  >
+                    <Star className="h-3.5 w-3.5" /> Evaluate
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+          {/* Desktop Leaderboard Table */}
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500 dark:border-slate-800 dark:bg-navy-800">
               <tr>
                 <th className="px-4 py-3">Employee</th>
@@ -142,7 +177,8 @@ export default function PerformancePage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+            </table>
+          </div>
         </div>
       )}
 

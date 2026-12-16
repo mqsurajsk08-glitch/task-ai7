@@ -314,8 +314,8 @@ export default function AttendancePage() {
       </div>
 
       {showLeaveModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-          <form onSubmit={submitLeave} className="card w-full max-w-md space-y-3 p-6">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-xs sm:items-center sm:p-4">
+          <form onSubmit={submitLeave} className="card w-full max-w-md space-y-3 rounded-b-none p-5 max-h-[92vh] overflow-y-auto sm:rounded-2xl sm:p-6">
             <h3 className="text-lg font-bold">Request Leave</h3>
             <select className="input-field" value={leaveForm.leaveType} onChange={(e) => setLeaveForm({ ...leaveForm, leaveType: e.target.value })}>
               <option value="CASUAL">Casual Leave</option>
@@ -324,29 +324,29 @@ export default function AttendancePage() {
               <option value="COMP_OFF">Comp Off</option>
               <option value="UNPAID">Unpaid Leave</option>
             </select>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <input required type="date" className="input-field" value={leaveForm.startDate} onChange={(e) => setLeaveForm({ ...leaveForm, startDate: e.target.value })} />
               <input required type="date" className="input-field" value={leaveForm.endDate} onChange={(e) => setLeaveForm({ ...leaveForm, endDate: e.target.value })} />
             </div>
             <input required type="number" step="0.5" min={0.5} placeholder="Total Days" className="input-field" value={leaveForm.totalDays} onChange={(e) => setLeaveForm({ ...leaveForm, totalDays: Number(e.target.value) })} />
             <textarea required rows={2} placeholder="Reason" className="input-field" value={leaveForm.reason} onChange={(e) => setLeaveForm({ ...leaveForm, reason: e.target.value })} />
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setShowLeaveModal(false)} className="btn-secondary">Cancel</button>
-              <button type="submit" className="btn-primary">Submit Request</button>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" onClick={() => setShowLeaveModal(false)} className="btn-secondary w-full sm:w-auto">Cancel</button>
+              <button type="submit" className="btn-primary w-full sm:w-auto">Submit Request</button>
             </div>
           </form>
         </div>
       )}
 
       {showCorrectionModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-          <form onSubmit={submitCorrection} className="card w-full max-w-md space-y-3 p-6">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-xs sm:items-center sm:p-4">
+          <form onSubmit={submitCorrection} className="card w-full max-w-md space-y-3 rounded-b-none p-5 max-h-[92vh] overflow-y-auto sm:rounded-2xl sm:p-6">
             <h3 className="text-lg font-bold">Attendance Correction</h3>
             <input required type="date" className="input-field" value={corrForm.requestDate} onChange={(e) => setCorrForm({ ...corrForm, requestDate: e.target.value })} />
             <textarea required rows={3} placeholder="Reason & actual check-in/out times" className="input-field" value={corrForm.reason} onChange={(e) => setCorrForm({ ...corrForm, reason: e.target.value })} />
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setShowCorrectionModal(false)} className="btn-secondary">Cancel</button>
-              <button type="submit" className="btn-primary">Submit Request</button>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" onClick={() => setShowCorrectionModal(false)} className="btn-secondary w-full sm:w-auto">Cancel</button>
+              <button type="submit" className="btn-primary w-full sm:w-auto">Submit Request</button>
             </div>
           </form>
         </div>

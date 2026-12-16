@@ -237,33 +237,33 @@ export default function CrmPage() {
       </div>
 
       {showCreate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <form onSubmit={handleCreate} className="card w-full max-w-lg space-y-3 p-6 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
+          <form onSubmit={handleCreate} className="card w-full max-w-lg space-y-3 rounded-b-none p-5 max-h-[92vh] overflow-y-auto sm:rounded-2xl sm:p-6">
             <h3 className="text-lg font-bold">New Sales Lead</h3>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <input required placeholder="Customer Name" className="input-field" value={form.customerName} onChange={(e) => setForm({ ...form, customerName: e.target.value })} />
               <input placeholder="Company Name" className="input-field" value={form.companyName} onChange={(e) => setForm({ ...form, companyName: e.target.value })} />
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <input required placeholder="Contact Number" className="input-field" value={form.contactNumber} onChange={(e) => setForm({ ...form, contactNumber: e.target.value })} />
               <input type="email" placeholder="Email" className="input-field" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <input placeholder="Location" className="input-field" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />
               <input placeholder="Industry" className="input-field" value={form.industry} onChange={(e) => setForm({ ...form, industry: e.target.value })} />
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <input placeholder="Product Interest" className="input-field" value={form.productInterest} onChange={(e) => setForm({ ...form, productInterest: e.target.value })} />
               <input placeholder="Lead Source" className="input-field" value={form.leadSource} onChange={(e) => setForm({ ...form, leadSource: e.target.value })} />
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <input type="number" min={0} placeholder="Deal Value (INR)" className="input-field" value={form.estimatedDealValue} onChange={(e) => setForm({ ...form, estimatedDealValue: Number(e.target.value) })} />
               <input type="date" className="input-field" value={form.nextFollowUpDate} onChange={(e) => setForm({ ...form, nextFollowUpDate: e.target.value })} />
             </div>
             <textarea placeholder="Notes" className="input-field" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setShowCreate(false)} className="btn-secondary">Cancel</button>
-              <button type="submit" className="btn-primary">Create Lead</button>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" onClick={() => setShowCreate(false)} className="btn-secondary w-full sm:w-auto">Cancel</button>
+              <button type="submit" className="btn-primary w-full sm:w-auto">Create Lead</button>
             </div>
           </form>
         </div>

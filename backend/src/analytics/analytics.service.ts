@@ -8,6 +8,7 @@ import {
   TaskStatus,
 } from '@prisma/client';
 import { AuthUser } from '../common/decorators/current-user.decorator';
+import { getDailyDepartmentQuote } from '../common/utils/department-quotes.util';
 import {
   formatIstDateString,
   formatIstDisplay,
@@ -106,7 +107,14 @@ export class AnalyticsService {
         'leads', COALESCE((SELECT json_agg(l) FROM scoped_leads l), '[]'::json),
         'scores', COALESCE((SELECT json_agg(p) FROM perf_scores p), '[]'::json),
         'reports', COALESCE((SELECT json_agg(r) FROM reports_7d r), '[]'::json),
-        'unread', (SELECT count(*)::int FROM "notifications" n WHERE n."userId" = ${actor.id} AND n."isRead" = false)
+        'unread', (SELECT count(*)::int FROM "notifications" n WHERE n."userId" = ${actor.id} AND n."isRead" = false),
+        'myDept', (
+          SELECT json_build_object('code', d.code, 'name', d.name)
+          FROM "employee_profiles" ep
+          INNER JOIN "departments" d ON d.id = ep."departmentId"
+          WHERE ep."userId" = ${actor.id}
+          LIMIT 1
+        )
       ) AS payload
     `;
 
@@ -118,6 +126,9 @@ export class AnalyticsService {
     const monthlyScores: any[] = payload.scores || [];
     const recentReports: any[] = payload.reports || [];
     const unreadNotificationsCount: number = payload.unread || 0;
+    const myDept = payload.myDept || null;
+    const dateIstStr = formatIstDateString();
+    const dailyQuote = getDailyDepartmentQuote(myDept?.code, myDept?.name, dateIstStr);
 
     const todayAttendance = recentAttendance.filter(
       (a) => String(a.attendanceDate).slice(0, 10) === todayStr,
@@ -206,9 +217,10 @@ export class AnalyticsService {
     }));
 
     const result = {
-      dateIst: formatIstDateString(),
+      dateIst: dateIstStr,
       generatedAtIst: formatIstDisplay(),
       unreadNotificationsCount,
+      dailyQuote,
       myTodayAttendance,
       kpis: {
         totalEmployees,
@@ -279,13 +291,23 @@ export class AnalyticsService {
     );
     const completedTasks = myTasks.filter((t) => t.status === TaskStatus.APPROVED || t.status === TaskStatus.SUBMITTED);
 
+    const todayDateIst = formatIstDateString();
+    const dailyQuote = getDailyDepartmentQuote(
+      user?.profile?.department?.code,
+      user?.profile?.department?.name,
+      todayDateIst,
+    );
+
     return {
-      todayIst: formatIstDateString(),
+      todayIst: todayDateIst,
       todayDisplayIst: formatIstDisplay(),
+      dailyQuote,
       employee: {
         id: user?.id,
         name: user?.profile ? `${user.profile.firstName} ${user.profile.lastName}` : user?.email,
         designation: user?.profile?.designation,
+        departmentName: user?.profile?.department?.name || null,
+        departmentCode: user?.profile?.department?.code || null,
         photoUrl: user?.profile?.photoUrl,
         roleCode: user?.role.code,
       },

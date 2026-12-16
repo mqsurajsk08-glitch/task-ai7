@@ -14,6 +14,7 @@ import {
   LogIn,
   LogOut,
   RefreshCw,
+  Sparkles,
   TrendingUp,
   UserCheck,
   UserMinus,
@@ -112,7 +113,7 @@ export default function OverviewDashboardPage() {
 
   if (!data) return null;
 
-  const { kpis, charts, myTodayAttendance } = data;
+  const { kpis, charts, myTodayAttendance, dailyQuote } = data;
   const firstName = user?.profile?.firstName || 'Team';
   const checkedIn = Boolean(myTodayAttendance?.checkInAt);
   const checkedOut = Boolean(myTodayAttendance?.checkOutAt);
@@ -193,6 +194,24 @@ export default function OverviewDashboardPage() {
           </button>
         </div>
       </div>
+
+      {dailyQuote && (
+        <div className="card border-l-4 border-l-blue-600 bg-gradient-to-r from-blue-50/80 via-white to-slate-50/70 p-4 sm:px-5 sm:py-4 dark:from-navy-900 dark:via-navy-900 dark:to-navy-800/80">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-blue-700 dark:text-blue-400">
+              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+              Daily Department Inspiration • {dailyQuote.departmentName}
+            </span>
+            <span className="rounded-full bg-blue-100/80 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+              {dailyQuote.dateIst} IST
+            </span>
+          </div>
+          <div className="mt-2 space-y-1 text-sm font-medium leading-relaxed text-navy-900 dark:text-slate-100">
+            <p>“{dailyQuote.line1}</p>
+            <p className="text-slate-600 dark:text-slate-300">{dailyQuote.line2}”</p>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
         {cards.map((c) => {
