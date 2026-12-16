@@ -1,6 +1,4 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import * as fs from 'fs';
 import * as path from 'path';
 import { v4 as uuid } from 'uuid';
@@ -12,7 +10,7 @@ export class StorageService {
   private readonly driver: string;
   private readonly localDir: string;
   private readonly bucket: string;
-  private s3Client: S3Client | null = null;
+  private s3Client: any = null;
 
   constructor(private readonly prisma: PrismaService) {
     this.driver = process.env.STORAGE_DRIVER || 'local';
@@ -23,6 +21,8 @@ export class StorageService {
     this.bucket = process.env.S3_BUCKET || 'task-ai7-attachments';
 
     if (this.driver === 's3' && process.env.S3_ACCESS_KEY && process.env.S3_SECRET_KEY) {
+      // Lazy-load AWS S3 SDK only when S3 storage is explicitly enabled to keep serverless cold starts fast
+      const { S3Client } = require('@aws-sdk/client-s3');
       this.s3Client = new S3Client({
         endpoint: process.env.S3_ENDPOINT || undefined,
         region: process.env.S3_REGION || 'us-east-1',
@@ -53,6 +53,8 @@ export class StorageService {
     let url = `/api/v1/storage/files/${encodeURIComponent(key)}`;
 
     if (this.s3Client) {
+      const { PutObjectCommand, GetObjectCommand } = require('@aws-sdk/client-s3');
+      const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
       await this.s3Client.send(
         new PutObjectCommand({
           Bucket: this.bucket,
@@ -96,6 +98,7 @@ export class StorageService {
     }
 
     if (this.s3Client) {
+      const { GetObjectCommand } = require('@aws-sdk/client-s3');
       const res = await this.s3Client.send(new GetObjectCommand({ Bucket: this.bucket, Key: storageKey }));
       const chunks: Uint8Array[] = [];
       for await (const chunk of res.Body as any) {

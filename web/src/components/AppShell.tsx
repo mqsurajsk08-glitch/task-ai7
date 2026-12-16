@@ -56,19 +56,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!user) return;
-    // Prefetch primary navigation routes in background for 0ms transitions
-    const routesToPrefetch = [
-      '/dashboard',
-      '/dashboard/tasks',
-      '/dashboard/attendance',
-      '/dashboard/crm',
-      '/dashboard/reports',
-      '/dashboard/ai',
-    ];
-    routesToPrefetch.forEach((r) => router.prefetch(r));
     const cachedUnread = readCache<number>('unread_count');
     if (cachedUnread !== null) setUnreadCount(cachedUnread);
-  }, [user, router]);
+  }, [user]);
 
   useEffect(() => {
     if (!socket) return;
@@ -143,7 +133,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
-                prefetch={true}
+                prefetch={false}
                 onClick={() => setSidebarOpen(false)}
                 className={`flex min-h-[44px] items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
                   active
@@ -252,6 +242,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <Link
               key={tab.href}
               href={tab.href}
+              prefetch={false}
               className={`flex min-h-[44px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[11px] font-medium whitespace-nowrap transition ${
                 active ? 'bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400' : 'text-slate-500 dark:text-slate-400'
               }`}

@@ -6,8 +6,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
-import { authenticator } from 'otplib';
-import * as QRCode from 'qrcode';
+import * as crypto from 'crypto';
 import { v4 as uuid } from 'uuid';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -25,6 +24,27 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly audit: AuditService,
   ) {}
+
+  private hashRefreshToken(raw: string): string {
+    return `sha256:${crypto.createHash('sha256').update(raw).digest('hex')}`;
+  }
+
+  private async verifyRefreshToken(raw: string, storedHash: string): Promise<boolean> {
+    if (storedHash.startsWith('sha256:')) {
+      const expected = Buffer.from(this.hashRefreshToken(raw), 'utf8');
+      const actual = Buffer.from(storedHash, 'utf8');
+      return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+    }
+    return bcrypt.compare(raw, storedHash);
+  }
+
+  async warmPool(): Promise<void> {
+    try {
+      await this.prisma.$queryRaw`SELECT 1`;
+    } catch {
+      // ignore warmup errors
+    }
+  }
 
   private getAccessSecret() {
     return process.env.JWT_ACCESS_SECRET || 'ai7-task-access-secret-key-production-change-me-123456';
@@ -88,6 +108,7 @@ export class AuthService {
       if (!user.mfaSecretEncrypted) {
         throw new UnauthorizedException('MFA configuration missing');
       }
+      const { authenticator } = require('otplib');
       const secret = decryptText(user.mfaSecretEncrypted);
       const isValidToken = authenticator.verify({ token: dto.mfaCode, secret });
       if (!isValidToken) {
@@ -105,14 +126,23 @@ export class AuthService {
     }
     const sessionId = uuid();
     const refreshRaw = `${sessionId}.${uuid()}`;
-    const refreshTokenHash = await bcrypt.hash(refreshRaw, 8);
+    const refreshTokenHash = this.hashRefreshToken(refreshRaw);
     const expiresAt = new Date(Date.now() + sessionTimeoutMins * 60 * 1000);
 
-    await this.prisma.$transaction([
-      this.prisma.user.update({
-        where: { id: user.id },
-        data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() },
-      }),
+    const [accessToken, refreshToken] = await Promise.all([
+      this.jwtService.signAsync(
+        {
+          sub: user.id,
+          email: user.email,
+          roleCode: user.role.code,
+          sessionId,
+        },
+        { secret: this.getAccessSecret(), expiresIn: (process.env.JWT_ACCESS_EXPIRES_IN || '15m') as any },
+      ),
+      this.jwtService.signAsync(
+        { sub: user.id, sessionId, token: refreshRaw },
+        { secret: this.getRefreshSecret(), expiresIn: (process.env.JWT_REFRESH_EXPIRES_IN || '7d') as any },
+      ),
       this.prisma.userSession.create({
         data: {
           id: sessionId,
@@ -122,6 +152,10 @@ export class AuthService {
           userAgent: meta.userAgent,
           expiresAt,
         },
+      }),
+      this.prisma.user.update({
+        where: { id: user.id },
+        data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() },
       }),
       this.prisma.auditLog.create({
         data: {
@@ -135,21 +169,6 @@ export class AuthService {
         },
       }),
     ]);
-
-    const accessToken = await this.jwtService.signAsync(
-      {
-        sub: user.id,
-        email: user.email,
-        roleCode: user.role.code,
-        sessionId,
-      },
-      { secret: this.getAccessSecret(), expiresIn: (process.env.JWT_ACCESS_EXPIRES_IN || '15m') as any },
-    );
-
-    const refreshToken = await this.jwtService.signAsync(
-      { sub: user.id, sessionId, token: refreshRaw },
-      { secret: this.getRefreshSecret(), expiresIn: (process.env.JWT_REFRESH_EXPIRES_IN || '7d') as any },
-    );
 
     return {
       mfaRequired: false,
@@ -190,7 +209,7 @@ export class AuthService {
       throw new ForbiddenException('Account is inactive');
     }
 
-    const matches = await bcrypt.compare(payload.token, session.refreshTokenHash);
+    const matches = await this.verifyRefreshToken(payload.token, session.refreshTokenHash);
     if (!matches) {
       await this.prisma.userSession.update({
         where: { id: session.id },
@@ -200,26 +219,26 @@ export class AuthService {
     }
 
     const newRaw = `${session.id}.${uuid()}`;
-    const newHash = await bcrypt.hash(newRaw, 8);
-    await this.prisma.userSession.update({
-      where: { id: session.id },
-      data: { refreshTokenHash: newHash },
-    });
-
-    const accessToken = await this.jwtService.signAsync(
-      {
-        sub: session.user.id,
-        email: session.user.email,
-        roleCode: session.user.role.code,
-        sessionId: session.id,
-      },
-      { secret: this.getAccessSecret(), expiresIn: (process.env.JWT_ACCESS_EXPIRES_IN || '15m') as any },
-    );
-
-    const nextRefreshToken = await this.jwtService.signAsync(
-      { sub: session.user.id, sessionId: session.id, token: newRaw },
-      { secret: this.getRefreshSecret(), expiresIn: (process.env.JWT_REFRESH_EXPIRES_IN || '7d') as any },
-    );
+    const newHash = this.hashRefreshToken(newRaw);
+    const [accessToken, nextRefreshToken] = await Promise.all([
+      this.jwtService.signAsync(
+        {
+          sub: session.user.id,
+          email: session.user.email,
+          roleCode: session.user.role.code,
+          sessionId: session.id,
+        },
+        { secret: this.getAccessSecret(), expiresIn: (process.env.JWT_ACCESS_EXPIRES_IN || '15m') as any },
+      ),
+      this.jwtService.signAsync(
+        { sub: session.user.id, sessionId: session.id, token: newRaw },
+        { secret: this.getRefreshSecret(), expiresIn: (process.env.JWT_REFRESH_EXPIRES_IN || '7d') as any },
+      ),
+      this.prisma.userSession.update({
+        where: { id: session.id },
+        data: { refreshTokenHash: newHash },
+      }),
+    ]);
 
     return {
       accessToken,
@@ -283,6 +302,8 @@ export class AuthService {
   }
 
   async setupMfa(user: AuthUser) {
+    const { authenticator } = require('otplib');
+    const QRCode = require('qrcode');
     const secret = authenticator.generateSecret();
     const otpauthUrl = authenticator.keyuri(user.email, 'TASK by AI7', secret);
     const qrCodeDataUrl = await QRCode.toDataURL(otpauthUrl);
@@ -294,6 +315,7 @@ export class AuthService {
   }
 
   async enableMfa(user: AuthUser, code: string) {
+    const { authenticator } = require('otplib');
     const record = await this.prisma.user.findUnique({ where: { id: user.id } });
     if (!record?.mfaSecretEncrypted) {
       throw new BadRequestException('Run MFA setup first');
@@ -314,6 +336,7 @@ export class AuthService {
   }
 
   async disableMfa(user: AuthUser, code: string) {
+    const { authenticator } = require('otplib');
     const record = await this.prisma.user.findUnique({ where: { id: user.id } });
     if (!record?.mfaEnabled || !record.mfaSecretEncrypted) {
       throw new BadRequestException('MFA is not enabled');

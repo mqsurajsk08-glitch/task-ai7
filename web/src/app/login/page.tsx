@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, Lock, Mail, ShieldAlert } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
@@ -16,17 +16,20 @@ export default function LoginPage() {
   const [mfaRequired, setMfaRequired] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const navigatedRef = useRef(false);
 
   useEffect(() => {
-    if (!loading && user) {
+    if (!loading && user && !navigatedRef.current) {
+      navigatedRef.current = true;
       router.replace('/dashboard');
     }
   }, [loading, user, router]);
 
   useEffect(() => {
-    // Pre-warm serverless API & database pool silently while user opens login page
-    fetch(`${API_BASE_URL}/auth/health`).catch(() => {});
-  }, []);
+    // Pre-warm serverless API + Supabase DB pool + /dashboard route bundle while user types credentials
+    router.prefetch('/dashboard');
+    fetch(`${API_BASE_URL}/auth/health?warm=1`).catch(() => {});
+  }, [router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,7 +39,8 @@ export default function LoginPage() {
       const res = await login(email, password, mfaRequired ? mfaCode : undefined);
       if (res.mfaRequired) {
         setMfaRequired(true);
-      } else {
+      } else if (!navigatedRef.current) {
+        navigatedRef.current = true;
         router.replace('/dashboard');
       }
     } catch (err: any) {
