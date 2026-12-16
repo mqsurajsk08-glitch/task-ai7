@@ -16,7 +16,7 @@ export class StorageService {
 
   constructor(private readonly prisma: PrismaService) {
     this.driver = process.env.STORAGE_DRIVER || 'local';
-    const isServerless = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
+    const isServerless = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.VERCEL);
     this.localDir = isServerless
       ? '/tmp/task-ai7-uploads'
       : path.resolve(process.cwd(), process.env.LOCAL_UPLOAD_DIR || './uploads');

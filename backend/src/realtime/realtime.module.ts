@@ -8,7 +8,7 @@ class NoopRealtimeGateway {
   emitCompanyEvent() {}
 }
 
-const isServerless = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
+const isServerless = Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.VERCEL);
 
 @Global()
 @Module({
