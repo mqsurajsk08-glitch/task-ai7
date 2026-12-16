@@ -1,0 +1,15 @@
+{
+  "regions": ["bom1"],
+  "buildCommand": "npm --prefix ../backend install --omit=dev --no-audit --no-fund && npm --prefix ../backend install --no-save typescript @nestjs/cli @types/node @types/express prisma --no-audit --no-fund && npx --prefix ../backend prisma generate --schema=../backend/prisma/schema.prisma && npm --prefix ../backend run build && npm run build",
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "../backend/node_modules/.prisma/client/**"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/v1/:path*",
+      "destination": "/api/index?__path=:path*"
+    }
+  ]
+}

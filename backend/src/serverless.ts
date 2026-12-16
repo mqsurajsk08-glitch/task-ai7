@@ -6,10 +6,11 @@ import helmet from 'helmet';
 import serverless = require('serverless-http');
 import { AppModule } from './app.module';
 
+let cachedExpressApp: express.Express | null = null;
 let cachedHandler: any = null;
 
-export async function getNestServerlessHandler() {
-  if (cachedHandler) return cachedHandler;
+export async function getNestExpressApp(): Promise<express.Express> {
+  if (cachedExpressApp) return cachedExpressApp;
 
   if (process.env.DATABASE_URL && !process.env.DATABASE_URL.includes('connection_limit=')) {
     const sep = process.env.DATABASE_URL.includes('?') ? '&' : '?';
@@ -33,6 +34,13 @@ export async function getNestServerlessHandler() {
   );
 
   await app.init();
+  cachedExpressApp = expressApp;
+  return cachedExpressApp;
+}
+
+export async function getNestServerlessHandler() {
+  if (cachedHandler) return cachedHandler;
+  const expressApp = await getNestExpressApp();
   cachedHandler = serverless(expressApp, {
     binary: ['image/*', 'application/pdf', 'application/octet-stream'],
   });
