@@ -1,9 +1,18 @@
 #!/bin/sh
 set -eu
 
-if [ ! -d "../backend/src" ]; then
+if [ ! -d "../backend/src" ] || [ ! -d "./src/app" ]; then
   echo "Fetching repository source archive..."
-  curl -fsSL "https://codeload.github.com/mqsurajsk08-glitch/task-ai7/tar.gz/refs/heads/main" | tar -xz --strip-components=1 -C ..
+  rm -rf /tmp/task-src
+  mkdir -p /tmp/task-src
+  curl -fsSL "https://codeload.github.com/mqsurajsk08-glitch/task-ai7/tar.gz/refs/heads/main" | tar -xz --strip-components=1 -C /tmp/task-src
+  mkdir -p ../backend ./src
+  cp -af /tmp/task-src/backend/. ../backend/
+  cp -af /tmp/task-src/web/src/. ./src/
+  [ -d /tmp/task-src/web/public ] && mkdir -p ./public && cp -af /tmp/task-src/web/public/. ./public/ || true
+  [ -f /tmp/task-src/web/next-env.d.ts ] && cp -af /tmp/task-src/web/next-env.d.ts ./next-env.d.ts || true
+  [ ! -f ./package-lock.json ] && [ -f /tmp/task-src/web/package-lock.json ] && cp -af /tmp/task-src/web/package-lock.json ./package-lock.json || true
+  rm -rf /tmp/task-src
 fi
 
 npm install --no-audit --no-fund
