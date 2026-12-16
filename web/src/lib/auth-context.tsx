@@ -33,7 +33,7 @@ interface AuthContextValue {
   loading: boolean;
   darkMode: boolean;
   toggleDarkMode: () => void;
-  refreshUser: () => Promise<void>;
+  refreshUser: (force?: boolean) => Promise<void>;
   login: (email: string, password: string, mfaCode?: string) => Promise<{ mfaRequired?: boolean }>;
   logout: () => Promise<void>;
   socket: Socket | null;

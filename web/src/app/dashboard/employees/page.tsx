@@ -8,7 +8,7 @@ import { formatIstDate } from '@/lib/format';
 import { useAuth } from '@/lib/auth-context';
 
 export default function EmployeesPage() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const [search, setSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'EMPLOYEE' | 'INTERN'>('ALL');
@@ -136,13 +136,38 @@ export default function EmployeesPage() {
     }
   };
 
+  const openEditModal = (emp: any) => {
+    const p = emp.profile;
+    const name = p ? `${p.firstName} ${p.lastName}` : emp.email;
+    setError('');
+    setEditing({
+      id: emp.id,
+      name,
+      firstName: p?.firstName || '',
+      lastName: p?.lastName || '',
+      phone: p?.phone || '',
+      roleCode: emp.role.code,
+      designation: p?.designation || '',
+      employmentType: p?.employmentType || 'FULL_TIME',
+      employmentStatus: p?.employmentStatus || 'ACTIVE',
+      departmentId: p?.departmentId || '',
+      managerId: p?.managerId || '',
+      workScheduleId: p?.workScheduleId || '',
+      onboardingDone: Boolean(p?.onboardingDone),
+    });
+  };
+
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing) return;
     try {
+      const editedSelf = editing.id === user?.id;
       await apiFetch(`/employees/${editing.id}`, {
         method: 'PATCH',
         body: JSON.stringify({
+          firstName: editing.firstName,
+          lastName: editing.lastName,
+          phone: editing.phone,
           roleCode: editing.roleCode,
           designation: editing.designation,
           employmentType: editing.employmentType,
@@ -154,7 +179,10 @@ export default function EmployeesPage() {
         }),
       });
       setEditing(null);
-      load();
+      await load();
+      if (editedSelf) {
+        await refreshUser(true);
+      }
     } catch (err: any) {
       setError(err.message);
     }
@@ -287,20 +315,7 @@ export default function EmployeesPage() {
                 <div className="flex flex-wrap gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={() =>
-                      setEditing({
-                        id: emp.id,
-                        name,
-                        roleCode: emp.role.code,
-                        designation: p?.designation || '',
-                        employmentType: p?.employmentType || 'FULL_TIME',
-                        employmentStatus: p?.employmentStatus || 'ACTIVE',
-                        departmentId: p?.departmentId || '',
-                        managerId: p?.managerId || '',
-                        workScheduleId: p?.workScheduleId || '',
-                        onboardingDone: Boolean(p?.onboardingDone),
-                      })
-                    }
+                    onClick={() => openEditModal(emp)}
                     className="btn-secondary min-h-[38px] flex-1 px-3 py-1.5 text-xs font-semibold text-blue-600"
                   >
                     Edit
@@ -379,20 +394,7 @@ export default function EmployeesPage() {
                   {canManage && (
                     <td className="px-4 py-3 text-right space-x-2">
                       <button
-                        onClick={() =>
-                          setEditing({
-                            id: emp.id,
-                            name,
-                            roleCode: emp.role.code,
-                            designation: p?.designation || '',
-                            employmentType: p?.employmentType || 'FULL_TIME',
-                            employmentStatus: p?.employmentStatus || 'ACTIVE',
-                            departmentId: p?.departmentId || '',
-                            managerId: p?.managerId || '',
-                            workScheduleId: p?.workScheduleId || '',
-                            onboardingDone: Boolean(p?.onboardingDone),
-                          })
-                        }
+                        onClick={() => openEditModal(emp)}
                         className="text-xs font-medium text-blue-600 hover:underline"
                       >
                         Edit
@@ -515,7 +517,14 @@ export default function EmployeesPage() {
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-xs sm:items-center sm:p-4">
           <form onSubmit={handleSaveEdit} className="card w-full max-w-md space-y-3 rounded-b-none p-5 max-h-[92vh] overflow-y-auto sm:rounded-2xl sm:p-6">
             <h3 className="text-lg font-bold">Edit {editing.name}</h3>
-            <input className="input-field" value={editing.designation} onChange={(e) => setEditing({ ...editing, designation: e.target.value })} placeholder="Designation" />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <input required className="input-field" value={editing.firstName} onChange={(e) => setEditing({ ...editing, firstName: e.target.value })} placeholder="First Name" />
+              <input required className="input-field" value={editing.lastName} onChange={(e) => setEditing({ ...editing, lastName: e.target.value })} placeholder="Last Name" />
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <input required className="input-field" value={editing.designation} onChange={(e) => setEditing({ ...editing, designation: e.target.value })} placeholder="Designation" />
+              <input className="input-field" value={editing.phone} onChange={(e) => setEditing({ ...editing, phone: e.target.value })} placeholder="Phone" />
+            </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <select className="input-field" value={editing.roleCode} onChange={(e) => setEditing({ ...editing, roleCode: e.target.value })}>
                 <option value="EMPLOYEE">Employee / Intern</option>
