@@ -1,6 +1,7 @@
 {
   "regions": ["bom1"],
-  "buildCommand": "npm run build:vercel",
+  "installCommand": "sh scripts/vercel-install.sh",
+  "buildCommand": "npm run build",
   "functions": {
     "api/index.js": {
       "includeFiles": "../backend/node_modules/.prisma/client/**"
