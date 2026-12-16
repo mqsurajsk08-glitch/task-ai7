@@ -329,13 +329,15 @@ export default function EmployeesPage() {
                       onChange={(e) => e.target.files?.[0] && handlePhotoUpload(emp.id, e.target.files[0])}
                     />
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => handleToggleActive(emp)}
-                    className="btn-secondary min-h-[38px] flex-1 px-3 py-1.5 text-xs font-semibold text-orange-600"
-                  >
-                    {emp.isActive ? 'Deactivate' : 'Activate'}
-                  </button>
+                  {emp.id !== user?.id && (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleActive(emp)}
+                      className="btn-secondary min-h-[38px] flex-1 px-3 py-1.5 text-xs font-semibold text-orange-600"
+                    >
+                      {emp.isActive ? 'Deactivate' : 'Activate'}
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -408,13 +410,15 @@ export default function EmployeesPage() {
                           onChange={(e) => e.target.files?.[0] && handlePhotoUpload(emp.id, e.target.files[0])}
                         />
                       </label>
-                      <button
-                        onClick={() => handleToggleActive(emp)}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-orange-600 hover:underline"
-                      >
-                        {emp.isActive ? <UserX className="h-3.5 w-3.5" /> : <UserCheck className="h-3.5 w-3.5" />}
-                        {emp.isActive ? 'Deactivate' : 'Activate'}
-                      </button>
+                      {emp.id !== user?.id && (
+                        <button
+                          onClick={() => handleToggleActive(emp)}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-orange-600 hover:underline"
+                        >
+                          {emp.isActive ? <UserX className="h-3.5 w-3.5" /> : <UserCheck className="h-3.5 w-3.5" />}
+                          {emp.isActive ? 'Deactivate' : 'Activate'}
+                        </button>
+                      )}
                     </td>
                   )}
                 </tr>

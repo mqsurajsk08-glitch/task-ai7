@@ -220,6 +220,10 @@ export class EmployeesService {
     });
     if (!existing || existing.deletedAt) throw new NotFoundException('Employee not found');
 
+    if (dto.isActive === false && id === actor.id) {
+      throw new BadRequestException('You cannot deactivate your own account');
+    }
+
     if (dto.roleCode && actor.roleCode !== RoleCode.SUPER_ADMIN && dto.roleCode === RoleCode.SUPER_ADMIN) {
       throw new ForbiddenException('Only Super Admin can assign Super Admin role');
     }
