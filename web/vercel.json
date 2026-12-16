@@ -4,7 +4,7 @@
   "buildCommand": "npm run build",
   "functions": {
     "api/index.js": {
-      "includeFiles": "../backend/node_modules/.prisma/client/**"
+      "includeFiles": "_backend/node_modules/.prisma/client/**"
     }
   },
   "rewrites": [

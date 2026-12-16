@@ -20,3 +20,8 @@ npm --prefix ../backend install --omit=dev --no-audit --no-fund
 npm --prefix ../backend install --no-save typescript @nestjs/cli @types/node @types/express @types/bcryptjs @types/multer @types/passport-jwt @types/qrcode prisma --no-audit --no-fund
 npx --prefix ../backend prisma generate --schema=../backend/prisma/schema.prisma
 npm --prefix ../backend run build
+
+rm -rf ./_backend
+mkdir -p ./_backend
+cp -af ../backend/dist ./_backend/dist
+cp -af ../backend/node_modules ./_backend/node_modules

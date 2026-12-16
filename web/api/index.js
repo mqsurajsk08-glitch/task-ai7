@@ -1,4 +1,10 @@
-const { getNestExpressApp } = require('../../backend/dist/serverless');
+const fs = require('fs');
+const path = require('path');
+
+const bundledEntry = path.join(__dirname, '..', '_backend', 'dist', 'serverless.js');
+const { getNestExpressApp } = fs.existsSync(bundledEntry)
+  ? require('../_backend/dist/serverless')
+  : require(path.join(__dirname, '..', '..', 'backend', 'dist', 'serverless'));
 
 module.exports = async (req, res) => {
   process.env.VERCEL = process.env.VERCEL || '1';
